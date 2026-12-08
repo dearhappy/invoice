@@ -1,0 +1,2900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Field Incharge — Customizable Invoice Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --fi-primary: #0F172A;
+      --fi-accent: #EA580C;
+      --fi-link: #1D4ED8;
+      --fi-bg: #F8FAFC;
+      --fi-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      margin: 0;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+    /* Invoice Preview Paper */
+    #invoice-sheet {
+      font-family: var(--fi-font);
+      background: #FFFFFF;
+      width: 100%;
+      max-width: 794px; /* A4 width at 96dpi */
+      min-height: 1080px;
+      margin: 0 auto;
+      position: relative;
+      overflow: hidden;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .density-compact { font-size: 11.5px; line-height: 1.4; }
+    .density-standard { font-size: 12.5px; line-height: 1.5; }
+    .density-comfortable { font-size: 13.5px; line-height: 1.6; }
+
+    .invoice-watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-32deg);
+      font-size: 76px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+      z-index: 0;
+    }
+
+    .invoice-content-layer {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Classic GST table grid styling */
+    .tpl-classic table.inv-table th,
+    .tpl-classic table.inv-table td {
+      border: 1px solid #CBD5E1;
+    }
+
+    /* Print rules: output ONLY the A4 invoice cleanly */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #preview-pane {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+      }
+      #preview-scale-wrap {
+        transform: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+      }
+      #invoice-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        max-width: 100% !important;
+        min-height: auto !important;
+        width: 100% !important;
+      }
+    }
+
+    /* Signature Canvas */
+    #sig-canvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Form inputs consistency */
+    .fi-input {
+      width: 100%;
+      border: 1px solid #CBD5E1;
+      border-radius: 0.5rem;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.8125rem;
+      background: #FFFFFF;
+      color: #0F172A;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .fi-input:focus {
+      outline: none;
+      border-color: #EA580C;
+      box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.15);
+    }
+    .fi-label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 0.25rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .tab-btn.active {
+      background-color: #0F172A;
+      color: #FFFFFF;
+      border-color: #0F172A;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER BAR -->
+  <header class="no-print sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-orange-600 flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="file-text" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="truncate">
+          <div class="text-sm font-bold leading-tight tracking-tight truncate">Field Incharge <span class="text-orange-400 font-semibold">Invoice Studio</span></div>
+          <div class="text-[11px] text-slate-400 leading-tight hidden sm:block">Smart Operations • Fully Customizable Billing</div>
+        </div>
+      </div>
+
+      <!-- Mobile Editor/Preview Switcher -->
+      <div class="flex lg:hidden bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+        <button id="mob-tab-editor" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-orange-600 text-white">Editor</button>
+        <button id="mob-tab-preview" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-300">Preview</button>
+      </div>
+
+      <!-- Primary Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-cloud-status" type="button" title="Google Sheets Sync settings" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="cloud-status-text">Local Mode</span>
+        </button>
+        <button id="btn-new-inv" type="button" title="Start a fresh invoice" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i><span>New</span>
+        </button>
+        <button id="btn-save-inv" type="button" title="Save to browser history" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="save" class="w-3.5 h-3.5 text-emerald-400"></i><span class="hidden md:inline">Save</span>
+        </button>
+        <button id="btn-whatsapp-modal" type="button" title="Generate WhatsApp billing summary" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white transition">
+          <i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden md:inline">WhatsApp</span>
+        </button>
+        <button id="btn-print-pdf" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 hover:bg-orange-500 text-white shadow-sm transition">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Print / PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row">
+
+    <!-- LEFT PANE: CUSTOMIZATION & EDITOR STUDIO -->
+    <section id="editor-pane" class="no-print w-full lg:w-[480px] xl:w-[530px] shrink-0 bg-white border-r border-slate-200 flex flex-col lg:h-[calc(100vh-3.5rem)] lg:sticky lg:top-14">
+
+      <!-- Editor Tabs -->
+      <div class="p-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-1.5">
+        <button type="button" data-tab="brand" class="tab-btn active flex-1 min-w-[80px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="palette" class="w-3.5 h-3.5"></i><span>Brand</span>
+        </button>
+        <button type="button" data-tab="client" class="tab-btn flex-1 min-w-[80px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="building-2" class="w-3.5 h-3.5"></i><span>Client</span>
+        </button>
+        <button type="button" data-tab="items" class="tab-btn flex-1 min-w-[80px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="list-checks" class="w-3.5 h-3.5"></i><span>Items & Tax</span>
+        </button>
+        <button type="button" data-tab="payment" class="tab-btn flex-1 min-w-[80px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="landmark" class="w-3.5 h-3.5"></i><span>Pay & Sign</span>
+        </button>
+        <button type="button" data-tab="history" class="tab-btn flex-1 min-w-[80px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="folder-clock" class="w-3.5 h-3.5"></i><span>Saved</span>
+        </button>
+      </div>
+
+      <!-- Scrollable Tab Panels -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- ==================== TAB 1: BRAND & THEME ==================== -->
+        <div id="panel-brand" class="tab-panel space-y-5">
+          <!-- Layout & Theme -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-orange-600"></i> Layout & Visual Theme
+              </h2>
+              <button id="btn-save-profile" type="button" class="text-[11px] font-semibold text-blue-700 hover:text-blue-800 underline">Save as Default Profile</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-template="modern" class="tpl-choice px-2 py-2 rounded-lg border text-xs font-semibold text-center transition">Modern Industrial</button>
+              <button type="button" data-template="executive" class="tpl-choice px-2 py-2 rounded-lg border text-xs font-semibold text-center transition">Clean Executive</button>
+              <button type="button" data-template="classic" class="tpl-choice px-2 py-2 rounded-lg border text-xs font-semibold text-center transition">Classic GST Grid</button>
+            </div>
+
+            <!-- Quick Palettes -->
+            <div>
+              <span class="fi-label">Quick Color Presets</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-palette="#0F172A,#EA580C,#1D4ED8" class="palette-btn inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium hover:bg-slate-100">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#0F172A]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#EA580C]"></span> Field Incharge
+                </button>
+                <button type="button" data-palette="#1E293B,#0284C7,#0369A1" class="palette-btn inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium hover:bg-slate-100">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#1E293B]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span> Steel Blue
+                </button>
+                <button type="button" data-palette="#064E3B,#059669,#047857" class="palette-btn inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium hover:bg-slate-100">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#064E3B]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#059669]"></span> Safety Green
+                </button>
+                <button type="button" data-palette="#18181B,#D97706,#B45309" class="palette-btn inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium hover:bg-slate-100">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#18181B]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#D97706]"></span> Amber Industrial
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-primary-color">Primary</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="inp-primary-color" type="color" class="h-8 w-10 rounded border border-slate-300 cursor-pointer p-0.5 bg-white" />
+                  <input id="inp-primary-hex" type="text" class="fi-input font-mono text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-accent-color">Accent</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="inp-accent-color" type="color" class="h-8 w-10 rounded border border-slate-300 cursor-pointer p-0.5 bg-white" />
+                  <input id="inp-accent-hex" type="text" class="fi-input font-mono text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-link-color">Badge/Link</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="inp-link-color" type="color" class="h-8 w-10 rounded border border-slate-300 cursor-pointer p-0.5 bg-white" />
+                  <input id="inp-link-hex" type="text" class="fi-input font-mono text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="sel-font">Typography</label>
+                <select id="sel-font" class="fi-input">
+                  <option value="'Inter', sans-serif">Inter (Modern Sans)</option>
+                  <option value="system-ui, -apple-system, sans-serif">System UI Clean</option>
+                  <option value="Georgia, 'Times New Roman', serif">Classic Serif</option>
+                  <option value="'Courier New', monospace">Technical Mono</option>
+                </select>
+              </div>
+              <div>
+                <label class="fi-label" for="sel-density">Spacing & Size</label>
+                <select id="sel-density" class="fi-input">
+                  <option value="compact">Compact (More Rows)</option>
+                  <option value="standard">Standard A4</option>
+                  <option value="comfortable">Comfortable</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Watermark -->
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <div class="col-span-2">
+                <label class="fi-label" for="inp-watermark">Watermark Text (Optional)</label>
+                <input id="inp-watermark" type="text" class="fi-input" placeholder="e.g. PAID, DRAFT, PROFORMA" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-watermark-op">Opacity: <span id="lbl-watermark-op">6%</span></label>
+                <input id="inp-watermark-op" type="range" min="0" max="20" step="1" class="w-full accent-orange-600" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Logo Controls -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="image" class="w-3.5 h-3.5 text-orange-600"></i> Business Logo
+            </h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer transition">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Logo
+                <input id="inp-logo-file" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btn-logo-default" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700">Default Badge</button>
+              <button id="btn-logo-hide" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700">Hide Logo</button>
+            </div>
+            <div>
+              <label class="fi-label" for="inp-logo-height">Logo Height: <span id="lbl-logo-height">44px</span></label>
+              <input id="inp-logo-height" type="range" min="24" max="80" step="2" class="w-full accent-orange-600" />
+            </div>
+          </div>
+
+          <!-- Business Profile -->
+          <div class="space-y-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="briefcase" class="w-3.5 h-3.5 text-orange-600"></i> Your Business Details (From)
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-brand-name">Brand / Company Name</label>
+                <input id="inp-brand-name" type="text" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-brand-tagline">Tagline / Subtitle</label>
+                <input id="inp-brand-tagline" type="text" class="fi-input" />
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input id="chk-show-msme" type="checkbox" class="rounded accent-orange-600 w-4 h-4" />
+              <input id="inp-msme-badge" type="text" class="fi-input flex-1" placeholder="Trust badge (e.g. Udyam MSME & GeM Registered)" />
+            </div>
+
+            <div>
+              <label class="fi-label" for="inp-seller-address">Business Address</label>
+              <textarea id="inp-seller-address" rows="2" class="fi-input" placeholder="Enter office/registered address, city, state, PIN"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-seller-email">Email</label>
+                <input id="inp-seller-email" type="email" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-seller-phone">Phone / WhatsApp</label>
+                <input id="inp-seller-phone" type="text" class="fi-input" placeholder="+91 XXXXX XXXXX" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-seller-website">Website</label>
+                <input id="inp-seller-website" type="text" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-seller-gstin">GSTIN (Optional)</label>
+                <input id="inp-seller-gstin" type="text" class="fi-input uppercase" placeholder="e.g. 03AABCF1234A1Z5" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-seller-udyam">Udyam MSME No. (Optional)</label>
+                <input id="inp-seller-udyam" type="text" class="fi-input uppercase" placeholder="e.g. UDYAM-PB-00-0000000" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-seller-pan">PAN (Optional)</label>
+                <input id="inp-seller-pan" type="text" class="fi-input uppercase" placeholder="e.g. ABCDE1234F" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 2: CLIENT & METADATA ==================== -->
+        <div id="panel-client" class="tab-panel hidden space-y-5">
+          <!-- Document Metadata -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="file-badge" class="w-3.5 h-3.5 text-orange-600"></i> Document & Business Model Details
+            </h2>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="sel-doc-type">Document Preset</label>
+                <select id="sel-doc-type" class="fi-input">
+                  <option value="TAX INVOICE">Tax Invoice</option>
+                  <option value="PROFORMA INVOICE">Proforma Invoice</option>
+                  <option value="QUOTATION">Quotation / Estimate</option>
+                  <option value="BILL OF SUPPLY">Bill of Supply (Non-GST)</option>
+                  <option value="PAYMENT RECEIPT">Payment Receipt</option>
+                  <option value="RENEWAL INVOICE">Subscription Renewal</option>
+                </select>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-doc-title">Custom Document Heading</label>
+                <input id="inp-doc-title" type="text" class="fi-input font-semibold" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="fi-label" for="inp-inv-prefix">Prefix</label>
+                <input id="inp-inv-prefix" type="text" class="fi-input font-mono" />
+              </div>
+              <div class="col-span-2">
+                <label class="fi-label" for="inp-inv-number">Invoice / Doc No.</label>
+                <div class="flex gap-1.5">
+                  <input id="inp-inv-number" type="text" class="fi-input font-mono flex-1" />
+                  <button id="btn-next-num" type="button" title="Increment number" class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold shrink-0">+1</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-issue-date">Issue Date</label>
+                <input id="inp-issue-date" type="date" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-due-date">Due / Valid Until</label>
+                <input id="inp-due-date" type="date" class="fi-input" />
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px]">
+              <span class="text-slate-500 font-medium">Quick Due:</span>
+              <button type="button" data-due-days="0" class="due-quick-btn px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100">Immediate</button>
+              <button type="button" data-due-days="7" class="due-quick-btn px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100">+7 Days</button>
+              <button type="button" data-due-days="15" class="due-quick-btn px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100">+15 Days</button>
+              <button type="button" data-due-days="30" class="due-quick-btn px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100">+30 Days</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="sel-plan-model">Deployment Model Badge</label>
+                <select id="sel-plan-model" class="fi-input">
+                  <option value="Complete One-Time Buyout">Complete One-Time Buyout</option>
+                  <option value="Managed SaaS Plan (Subscription)">Managed SaaS Plan</option>
+                  <option value="Tailor-Made Engineering">Tailor-Made Engineering</option>
+                  <option value="Scaffolding Training & Assessment">Training & Assessment</option>
+                  <option value="Custom Engagement">Custom Engagement</option>
+                  <option value="">Hide Model Badge</option>
+                </select>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-po-number">PO / Work Order No.</label>
+                <input id="inp-po-number" type="text" class="fi-input" placeholder="Optional PO ref" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-project-name">Site / Project Name</label>
+                <input id="inp-project-name" type="text" class="fi-input" placeholder="e.g. Hazira Plant Site" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-billing-period">Billing / License Period</label>
+                <input id="inp-billing-period" type="text" class="fi-input" placeholder="e.g. Dec 2026 - Nov 2027 or Lifetime" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Client Details -->
+          <div class="space-y-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="user-check" class="w-3.5 h-3.5 text-orange-600"></i> Bill To (Client Details)
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-client-company">Client / Company Name</label>
+                <input id="inp-client-company" type="text" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-client-contact">Attention / Contact Person</label>
+                <input id="inp-client-contact" type="text" class="fi-input" />
+              </div>
+            </div>
+            <div>
+              <label class="fi-label" for="inp-client-address">Client Address</label>
+              <textarea id="inp-client-address" rows="2" class="fi-input"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-client-phone">Client Phone / WhatsApp</label>
+                <input id="inp-client-phone" type="text" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-client-email">Client Email</label>
+                <input id="inp-client-email" type="email" class="fi-input" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-client-gstin">Client GSTIN</label>
+                <input id="inp-client-gstin" type="text" class="fi-input uppercase" placeholder="Optional" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-place-supply">Place of Supply</label>
+                <input id="inp-place-supply" type="text" list="indian-states-list" class="fi-input" placeholder="e.g. Gujarat (24)" />
+                <datalist id="indian-states-list">
+                  <option value="Andhra Pradesh (37)"></option>
+                  <option value="Assam (18)"></option>
+                  <option value="Bihar (10)"></option>
+                  <option value="Chhattisgarh (22)"></option>
+                  <option value="Delhi (07)"></option>
+                  <option value="Gujarat (24)"></option>
+                  <option value="Haryana (06)"></option>
+                  <option value="Himachal Pradesh (02)"></option>
+                  <option value="Jharkhand (20)"></option>
+                  <option value="Karnataka (29)"></option>
+                  <option value="Kerala (32)"></option>
+                  <option value="Madhya Pradesh (23)"></option>
+                  <option value="Maharashtra (27)"></option>
+                  <option value="Odisha (21)"></option>
+                  <option value="Punjab (03)"></option>
+                  <option value="Rajasthan (08)"></option>
+                  <option value="Tamil Nadu (33)"></option>
+                  <option value="Telangana (36)"></option>
+                  <option value="Uttar Pradesh (09)"></option>
+                  <option value="Uttarakhand (05)"></option>
+                  <option value="West Bengal (19)"></option>
+                </datalist>
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom Extra Metadata Fields -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Custom Fields (Any Label & Value)</h2>
+              <button id="btn-add-custom-field" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">
+                <i data-lucide="plus" class="w-3 h-3"></i> Add Field
+              </button>
+            </div>
+            <div id="custom-fields-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 3: ITEMS, COLUMNS & TAXES ==================== -->
+        <div id="panel-items" class="tab-panel hidden space-y-5">
+          <!-- Field Incharge Quick-Add Service Catalog -->
+          <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-orange-900 flex items-center gap-1.5">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-orange-600"></i> 1-Click Field Incharge Services
+              </h2>
+              <span class="text-[10px] font-medium text-orange-700">Click to add row</span>
+            </div>
+            <div id="catalog-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Line Items Container -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Line Items</h2>
+              <button id="btn-add-item" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Blank Item
+              </button>
+            </div>
+            <div id="items-editor-list" class="space-y-3"></div>
+          </div>
+
+          <!-- Currency, Tax & Totals -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="calculator" class="w-3.5 h-3.5 text-orange-600"></i> Currency, Tax & Adjustments
+            </h2>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="sel-currency">Currency</label>
+                <select id="sel-currency" class="fi-input">
+                  <option value="INR">INR (₹) — Indian Format</option>
+                  <option value="USD">USD ($) — US Dollar</option>
+                  <option value="EUR">EUR (€) — Euro</option>
+                  <option value="GBP">GBP (£) — British Pound</option>
+                  <option value="AED">AED (AED ) — UAE Dirham</option>
+                  <option value="CUSTOM">Custom Symbol</option>
+                </select>
+              </div>
+              <div id="custom-currency-wrap" class="hidden">
+                <label class="fi-label" for="inp-custom-currency">Custom Symbol</label>
+                <input id="inp-custom-currency" type="text" class="fi-input" placeholder="e.g. SAR " />
+              </div>
+              <div>
+                <label class="fi-label" for="sel-tax-mode">Tax Mode</label>
+                <select id="sel-tax-mode" class="fi-input">
+                  <option value="cgst_sgst">Indian GST (CGST + SGST)</option>
+                  <option value="igst">Indian GST (IGST Inter-State)</option>
+                  <option value="simple">Simple Tax / VAT</option>
+                  <option value="none">No Tax / Non-GST</option>
+                </select>
+              </div>
+              <div id="simple-tax-label-wrap" class="hidden">
+                <label class="fi-label" for="inp-simple-tax-label">Custom Tax Label</label>
+                <input id="inp-simple-tax-label" type="text" class="fi-input" placeholder="e.g. VAT, Service Tax" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-global-disc">Overall Discount</label>
+                <div class="flex gap-1">
+                  <input id="inp-global-disc" type="number" min="0" step="0.01" class="fi-input" />
+                  <select id="sel-global-disc-type" class="fi-input w-20 shrink-0">
+                    <option value="percent">%</option>
+                    <option value="flat">Flat</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-amount-paid">Advance / Paid Amount</label>
+                <input id="inp-amount-paid" type="number" min="0" step="0.01" class="fi-input" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-extra-label">Additional Charge Label</label>
+                <input id="inp-extra-label" type="text" class="fi-input" placeholder="e.g. Server / Domain Setup" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-extra-amount">Additional Charge Amount</label>
+                <input id="inp-extra-amount" type="number" min="0" step="0.01" class="fi-input" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-4 pt-1">
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input id="chk-round-off" type="checkbox" class="rounded accent-orange-600" /> Auto Round-Off
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input id="chk-amount-words" type="checkbox" class="rounded accent-orange-600" /> Show Amount in Words
+              </label>
+            </div>
+          </div>
+
+          <!-- Customizable Columns -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="columns-3" class="w-3.5 h-3.5 text-orange-600"></i> Customize Table Columns & Labels
+            </h2>
+            <div class="flex flex-wrap gap-3 text-xs">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="col-show-sno" type="checkbox" class="accent-orange-600" /> #</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="col-show-hsn" type="checkbox" class="accent-orange-600" /> HSN/SAC</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="col-show-unit" type="checkbox" class="accent-orange-600" /> Unit</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="col-show-disc" type="checkbox" class="accent-orange-600" /> Discount</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="col-show-tax" type="checkbox" class="accent-orange-600" /> Tax %</label>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <div><label class="fi-label">Item Header</label><input id="col-lbl-item" type="text" class="fi-input text-xs" /></div>
+              <div><label class="fi-label">Qty Header</label><input id="col-lbl-qty" type="text" class="fi-input text-xs" /></div>
+              <div><label class="fi-label">Rate Header</label><input id="col-lbl-rate" type="text" class="fi-input text-xs" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 4: PAYMENT, TERMS & SIGNATURE ==================== -->
+        <div id="panel-payment" class="tab-panel hidden space-y-5">
+          <!-- Payment Status & Bank/UPI -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="credit-card" class="w-3.5 h-3.5 text-orange-600"></i> Bank & UPI Payment Details
+              </h2>
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input id="chk-show-payment" type="checkbox" class="accent-orange-600" /> Show on Invoice
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="sel-status-stamp">Payment Status Stamp</label>
+                <select id="sel-status-stamp" class="fi-input">
+                  <option value="">None</option>
+                  <option value="UNPAID">UNPAID</option>
+                  <option value="PARTIALLY PAID">PARTIALLY PAID</option>
+                  <option value="PAID">PAID</option>
+                  <option value="OVERDUE">OVERDUE</option>
+                </select>
+              </div>
+              <div>
+                <label class="fi-label" for="inp-upi-id">UPI ID (Auto-generates QR)</label>
+                <input id="inp-upi-id" type="text" class="fi-input" placeholder="e.g. fieldincharge@sbi" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-bank-name">Bank Name</label>
+                <input id="inp-bank-name" type="text" class="fi-input" placeholder="e.g. State Bank of India" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-bank-holder">Account Holder Name</label>
+                <input id="inp-bank-holder" type="text" class="fi-input" placeholder="e.g. Field Incharge" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-bank-acc">Account Number</label>
+                <input id="inp-bank-acc" type="text" class="fi-input font-mono" placeholder="Enter account number" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-bank-ifsc">IFSC Code</label>
+                <input id="inp-bank-ifsc" type="text" class="fi-input font-mono uppercase" placeholder="e.g. SBIN0000000" />
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex-1">
+                <label class="fi-label" for="inp-bank-branch">Branch Name (Optional)</label>
+                <input id="inp-bank-branch" type="text" class="fi-input" placeholder="Branch / City" />
+              </div>
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer pt-4">
+                <input id="chk-show-qr" type="checkbox" class="accent-orange-600" /> Show UPI QR
+              </label>
+            </div>
+          </div>
+
+          <!-- Terms & Notes -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-1.5">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="scroll-text" class="w-3.5 h-3.5 text-orange-600"></i> Terms & Conditions
+              </h2>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-terms-tpl="saas" class="terms-tpl-btn px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700">SaaS Terms</button>
+                <button type="button" data-terms-tpl="buyout" class="terms-tpl-btn px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700">Buyout Terms</button>
+                <button type="button" data-terms-tpl="custom" class="terms-tpl-btn px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700">Custom App Terms</button>
+              </div>
+            </div>
+            <textarea id="inp-terms" rows="4" class="fi-input text-xs"></textarea>
+
+            <div>
+              <label class="fi-label" for="inp-notes">Customer Note / Thank You Message</label>
+              <textarea id="inp-notes" rows="2" class="fi-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="fi-label" for="inp-footer-caption">Footer Caption</label>
+              <input id="inp-footer-caption" type="text" class="fi-input text-xs" />
+            </div>
+          </div>
+
+          <!-- Signature & Seal -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-orange-600"></i> Authorized Signatory & Seal
+              </h2>
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input id="chk-show-seal" type="checkbox" class="accent-orange-600" /> Company Stamp
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="fi-label" for="inp-sig-name">Signatory Name</label>
+                <input id="inp-sig-name" type="text" class="fi-input" placeholder="e.g. Authorized Signatory" />
+              </div>
+              <div>
+                <label class="fi-label" for="inp-sig-role">Designation</label>
+                <input id="inp-sig-role" type="text" class="fi-input" placeholder="e.g. Founder / Director" />
+              </div>
+            </div>
+
+            <!-- Draw or Upload Signature -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="fi-label m-0">Draw Signature Below or Upload Image</span>
+                <div class="flex gap-1.5">
+                  <label class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold cursor-pointer">
+                    Upload PNG
+                    <input id="inp-sig-file" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  <button id="btn-sig-clear" type="button" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold text-rose-600">Clear</button>
+                </div>
+              </div>
+              <canvas id="sig-canvas" width="420" height="100" class="w-full h-24 bg-white border border-dashed border-slate-300 rounded-lg"></canvas>
+              <button id="btn-sig-apply" type="button" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">Apply Drawn Signature to Invoice</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 5: SAVED HISTORY & JSON BACKUP ==================== -->
+        <div id="panel-history" class="tab-panel hidden space-y-4">
+          <!-- Google Sheets Cloud Sync (Apps Script code.gs) -->
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                <i data-lucide="sheet" class="w-3.5 h-3.5 text-emerald-700"></i> Google Sheets Sync (code.gs)
+              </h2>
+              <span id="gs-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Not Connected</span>
+            </div>
+            <p class="text-[11px] text-emerald-900/80 leading-snug">Paste your deployed Google Apps Script Web App URL (<code>/exec</code>) to sync invoices, line items, business profile &amp; service catalog with Google Sheets.</p>
+            <div class="space-y-2">
+              <div>
+                <label class="fi-label" for="inp-gas-url">Apps Script Web App URL</label>
+                <input id="inp-gas-url" type="url" class="fi-input font-mono text-xs" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="grid grid-cols-2 gap-2 items-end">
+                <div>
+                  <label class="fi-label" for="inp-gas-secret">API Secret (Optional)</label>
+                  <input id="inp-gas-secret" type="password" class="fi-input text-xs" placeholder="Leave blank if unset" />
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-950 cursor-pointer pb-2">
+                  <input id="chk-gas-autosync" type="checkbox" class="accent-emerald-700" /> Auto-Sync on Save
+                </label>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              <button id="btn-gas-sync" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Connect &amp; Sync Now
+              </button>
+              <button id="btn-gas-push-profile" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold transition">
+                <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Push Profile
+              </button>
+              <button id="btn-gas-clear" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium">Disconnect</button>
+            </div>
+            <div id="gs-last-sync" class="text-[10.5px] text-emerald-800/80 font-mono"></div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="database" class="w-3.5 h-3.5 text-orange-600"></i> Portable Backup (JSON)
+            </h2>
+            <p class="text-xs text-slate-600">Export your current invoice or full setup as a JSON file to move between devices or archive alongside your client folders.</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-export-json" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Export JSON
+              </button>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> Import JSON
+                <input id="inp-import-json" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+              <button id="btn-reset-sample" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Sample
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Saved Invoices (<span id="saved-count">0</span>)</h2>
+              <input id="inp-search-saved" type="text" class="fi-input w-44 text-xs" placeholder="Search client or no..." />
+            </div>
+            <div id="saved-invoices-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: LIVE A4 INVOICE PREVIEW -->
+    <section id="preview-pane" class="hidden lg:flex flex-1 flex-col items-center bg-slate-200/70 p-3 sm:p-6 overflow-y-auto">
+      <!-- Preview Toolbar -->
+      <div class="no-print w-full max-w-[794px] mb-3 flex items-center justify-between gap-2 bg-white/90 backdrop-blur px-3 py-2 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1 font-semibold text-slate-800">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Live A4 Preview
+          </span>
+          <span class="hidden sm:inline text-slate-400">|</span>
+          <span id="preview-summary-pill" class="hidden sm:inline font-mono text-[11px] text-slate-600"></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-zoom-out" type="button" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700" title="Zoom out">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+          <span id="lbl-zoom" class="text-xs font-semibold text-slate-700 w-10 text-center">100%</span>
+          <button id="btn-zoom-in" type="button" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700" title="Zoom in">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scaled A4 Container -->
+      <div id="preview-scale-wrap" class="w-full max-w-[794px] origin-top transition-transform duration-150">
+        <article id="invoice-sheet" class="rounded-xl shadow-xl border border-slate-200 density-standard"></article>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- WHATSAPP SHARE MODAL -->
+  <div id="whatsapp-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2 font-semibold text-sm">
+          <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i> WhatsApp Billing Summary
+        </div>
+        <button id="btn-close-wa" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <p class="text-xs text-slate-600">Copy this formatted billing message to send alongside your saved PDF invoice on WhatsApp.</p>
+        <textarea id="wa-message-box" rows="9" class="fi-input font-mono text-xs bg-slate-50"></textarea>
+        <div class="flex items-center justify-end gap-2">
+          <button id="btn-copy-wa" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Message
+          </button>
+          <a id="btn-open-wa" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg border border-slate-700 flex items-center gap-2">
+    <span id="toast-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-msg">Saved</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // SAFE STORAGE HELPERS (Google Sites & Sandbox Iframe Safe)
+      // ============================================================
+      // ============================================================
+      // GITHUB PAGES / GOOGLE SHEETS (code.gs) CONFIGURATION
+      // Paste your deployed Web App URL here before pushing to GitHub,
+      // or configure it at runtime inside the "Saved" tab.
+      // ============================================================
+      const GOOGLE_SHEETS_CONFIG = {
+        DEFAULT_GAS_URL: '',
+        DEFAULT_API_SECRET: '',
+        FETCH_TIMEOUT_MS: 8000
+      };
+
+      const STORAGE_KEYS = {
+        CURRENT: 'fi_invoice_current_v1',
+        PROFILE: 'fi_invoice_profile_v1',
+        HISTORY: 'fi_invoice_history_v1',
+        CLOUD: 'fi_invoice_cloud_cfg_v1'
+      };
+
+      function safeGet(key, fallback) {
+        try {
+          const raw = window.localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function safeSet(key, val) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(val));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      // ============================================================
+      // FIELD INCHARGE BUSINESS MODEL CATALOG & TERMS PRESETS
+      // ============================================================
+      let SERVICE_CATALOG = [
+        {
+          id: 'saas-monthly',
+          label: 'Managed SaaS (Monthly)',
+          title: 'Managed SaaS Plan — Monthly Subscription',
+          desc: 'Company name, logo & PDF header branding; private Google Sheet & Drive connected to client account; managed hosting, updates & WhatsApp support.',
+          hsn: '998314',
+          qty: 1,
+          unit: 'Month',
+          rate: 2999,
+          tax: 18
+        },
+        {
+          id: 'saas-annual',
+          label: 'Managed SaaS (Annual)',
+          title: 'Managed SaaS Plan — Annual Subscription',
+          desc: '12-month managed site rollout with white-label PDF branding, private Google Sheet & Drive integration, priority updates & WhatsApp support.',
+          hsn: '998314',
+          qty: 1,
+          unit: 'Year',
+          rate: 29999,
+          tax: 18
+        },
+        {
+          id: 'buyout',
+          label: 'Complete One-Time Buyout',
+          title: 'Complete One-Time Buyout — Full Source Ownership',
+          desc: '100% source code ownership (HTML + Google Apps Script), deployment on client domain/Vercel/GitHub, custom fields, checklist items & report layout tweaks. Zero monthly billing forever.',
+          hsn: '998313',
+          qty: 1,
+          unit: 'License',
+          rate: 25000,
+          tax: 18
+        },
+        {
+          id: 'tailor-made',
+          label: 'Tailor-Made Industrial App',
+          title: 'Tailor-Made Engineering — Custom Industrial Web App',
+          desc: 'Custom plant register, billing sheet, or safety format converted into a mobile-first web app with Auto A4 PDF/JPG report, WhatsApp sharing & Supervisor/HOD signature capture.',
+          hsn: '998313',
+          qty: 1,
+          unit: 'Project',
+          rate: 35000,
+          tax: 18
+        },
+        {
+          id: 'android-apk',
+          label: 'Branded Android APK',
+          title: 'Optional Branded Android APK Package',
+          desc: 'Custom-signed Android APK wrapper with client logo, app icon, splash screen & direct field team distribution.',
+          hsn: '998314',
+          qty: 1,
+          unit: 'App',
+          rate: 5000,
+          tax: 18
+        },
+        {
+          id: 'extra-site',
+          label: 'Additional Site Rollout',
+          title: 'Additional Site / Project Rollout & Setup',
+          desc: 'New project workspace provisioning, private Google Sheet database binding & supervisor onboarding.',
+          hsn: '998314',
+          qty: 1,
+          unit: 'Site',
+          rate: 4500,
+          tax: 18
+        },
+        {
+          id: 'scaffolding-training',
+          label: 'Scaffolding Training Module',
+          title: 'Scaffolding Training & Digital Assessment Setup',
+          desc: 'Digital onboarding, training assessment portal & daily certification workflow setup for industrial field teams.',
+          hsn: '999293',
+          qty: 1,
+          unit: 'Module',
+          rate: 12000,
+          tax: 18
+        }
+      ];
+
+      const TERMS_TEMPLATES = {
+        saas: '1. Subscription activates immediately upon payment confirmation.\n2. Includes managed hosting, security updates, and WhatsApp technical support during the active billing cycle.\n3. Client retains full ownership of all operational data stored in their connected Google Sheet & Google Drive.\n4. Renewal notice will be issued 7 days prior to cycle expiry; sites/projects can be added or removed anytime.',
+        buyout: '1. Complete One-Time Buyout grants 100% source code ownership (HTML + Google Apps Script) with zero recurring subscription fees.\n2. Deployment assistance included for client domain, GitHub Pages, Vercel, or Google Sites.\n3. Minor custom fields, checklist items & PDF layout tweaks included within 15 days of handover.\n4. 50% advance upon order confirmation and 50% balance prior to final source code handover.',
+        custom: '1. Built strictly around the client-approved site Excel/PDF register or safety format.\n2. Payment Milestones: 40% advance to initiate engineering, 40% on live demo sign-off, 20% upon final deployment & handover.\n3. Includes Auto A4 PDF/JPG report generation, WhatsApp sharing, and Supervisor/HOD digital signature capture.\n4. Post-delivery bug fixes and minor field adjustments are covered for 30 days from go-live.'
+      };
+
+      // ============================================================
+      // DEFAULT STATE FACTORY
+      // ============================================================
+      function todayISO() {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function addDaysISO(baseISO, days) {
+        const d = baseISO ? new Date(baseISO + 'T00:00:00') : new Date();
+        if (isNaN(d.getTime())) return todayISO();
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function createDefaultState() {
+        const issue = todayISO();
+        return {
+          theme: {
+            template: 'modern', // modern | executive | classic
+            primary: '#0F172A',
+            accent: '#EA580C',
+            link: '#1D4ED8',
+            font: "'Inter', sans-serif",
+            density: 'standard',
+            watermark: '',
+            watermarkOpacity: 6
+          },
+          brand: {
+            logoMode: 'default', // default | custom | hidden
+            logoDataUrl: '',
+            logoHeight: 44,
+            name: 'Field Incharge',
+            tagline: 'Smart Operations. Simplified Management',
+            showMsme: true,
+            msmeBadge: 'Udyam MSME & GeM Registered Enterprise',
+            address: '',
+            email: 'hello@fieldincharge.in',
+            phone: '',
+            website: 'www.fieldincharge.in',
+            gstin: '',
+            udyam: '',
+            pan: ''
+          },
+          doc: {
+            type: 'TAX INVOICE',
+            title: 'TAX INVOICE',
+            prefix: 'FI/2026-27/',
+            number: '001',
+            issueDate: issue,
+            dueDate: addDaysISO(issue, 15),
+            planModel: 'Complete One-Time Buyout',
+            poNumber: '',
+            projectName: 'Industrial Site Operations Suite',
+            billingPeriod: 'Lifetime Source Ownership',
+            customFields: []
+          },
+          client: {
+            company: 'Apex Industrial Contractors Pvt. Ltd.',
+            contact: 'Project Manager — Operations',
+            address: 'Plot 14, Industrial Estate, Phase II',
+            phone: '',
+            email: '',
+            gstin: '',
+            placeOfSupply: 'Gujarat (24)'
+          },
+          columns: {
+            showSno: true,
+            showHsn: true,
+            showUnit: true,
+            showDisc: false,
+            showTax: true,
+            lblItem: 'Service / Description',
+            lblQty: 'Qty',
+            lblRate: 'Rate'
+          },
+          items: [
+            {
+              id: 'item_' + Date.now() + '_1',
+              title: 'Complete One-Time Buyout — Full Source Ownership',
+              desc: '100% source code ownership (HTML + Google Apps Script), deployment on client domain/Vercel/GitHub, custom fields, checklist items & report layout tweaks. Zero monthly billing forever.',
+              hsn: '998313',
+              qty: 1,
+              unit: 'License',
+              rate: 25000,
+              disc: 0,
+              discType: 'percent',
+              tax: 18
+            },
+            {
+              id: 'item_' + Date.now() + '_2',
+              title: 'Optional Branded Android APK Package',
+              desc: 'Custom-signed Android APK wrapper with client logo, app icon, splash screen & direct field team distribution.',
+              hsn: '998314',
+              qty: 1,
+              unit: 'App',
+              rate: 5000,
+              disc: 0,
+              discType: 'percent',
+              tax: 18
+            }
+          ],
+          pricing: {
+            currency: 'INR',
+            customCurrency: '₹',
+            taxMode: 'cgst_sgst', // cgst_sgst | igst | simple | none
+            simpleTaxLabel: 'Tax',
+            globalDisc: 0,
+            globalDiscType: 'percent',
+            extraLabel: '',
+            extraAmount: 0,
+            roundOff: true,
+            amountPaid: 0,
+            showAmountWords: true
+          },
+          payment: {
+            showPayment: true,
+            statusStamp: '',
+            bankName: '',
+            accountHolder: 'Field Incharge',
+            accountNumber: '',
+            ifsc: '',
+            branch: '',
+            upiId: '',
+            showQr: true
+          },
+          footer: {
+            terms: TERMS_TEMPLATES.buyout,
+            notes: 'Thank you for partnering with Field Incharge. For technical support or custom site modules, reach us at hello@fieldincharge.in.',
+            caption: 'Field Incharge · Industrial Scaffolding & Site Automation Solutions',
+            sigName: 'Authorized Signatory',
+            sigRole: 'Field Incharge',
+            sigDataUrl: '',
+            showSeal: true
+          }
+        };
+      }
+
+      // Deep merge saved profile into fresh state if present
+      function loadInitialState() {
+        const savedCurrent = safeGet(STORAGE_KEYS.CURRENT, null);
+        if (savedCurrent && savedCurrent.brand && savedCurrent.doc && Array.isArray(savedCurrent.items)) {
+          return savedCurrent;
+        }
+        const def = createDefaultState();
+        const savedProfile = safeGet(STORAGE_KEYS.PROFILE, null);
+        if (savedProfile) {
+          if (savedProfile.brand) def.brand = Object.assign(def.brand, savedProfile.brand);
+          if (savedProfile.theme) def.theme = Object.assign(def.theme, savedProfile.theme);
+          if (savedProfile.payment) def.payment = Object.assign(def.payment, savedProfile.payment);
+          if (savedProfile.footer) {
+            def.footer.sigName = savedProfile.footer.sigName || def.footer.sigName;
+            def.footer.sigRole = savedProfile.footer.sigRole || def.footer.sigRole;
+            def.footer.sigDataUrl = savedProfile.footer.sigDataUrl || '';
+            def.footer.caption = savedProfile.footer.caption || def.footer.caption;
+          }
+        }
+        return def;
+      }
+
+      let state = loadInitialState();
+      let zoomLevel = 100;
+
+      // ============================================================
+      // FORMATTING & MATH ENGINE
+      // ============================================================
+      function getCurrencySymbol() {
+        const map = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED ' };
+        if (state.pricing.currency === 'CUSTOM') return state.pricing.customCurrency || '';
+        return map[state.pricing.currency] || '₹';
+      }
+
+      function formatMoney(num) {
+        const n = Number(num) || 0;
+        const sym = getCurrencySymbol();
+        const locale = state.pricing.currency === 'INR' ? 'en-IN' : 'en-US';
+        const formatted = Math.abs(n).toLocaleString(locale, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        return (n < 0 ? '-' : '') + sym + formatted;
+      }
+
+      function formatDateNice(iso) {
+        if (!iso) return '';
+        const d = new Date(iso + 'T00:00:00');
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function calculateTotals() {
+        let subtotal = 0;
+        let sumLineTax = 0;
+        const taxMode = state.pricing.taxMode;
+
+        const computedItems = state.items.map((item) => {
+          const qty = Math.max(0, Number(item.qty) || 0);
+          const rate = Math.max(0, Number(item.rate) || 0);
+          const gross = qty * rate;
+          const discVal = Math.max(0, Number(item.disc) || 0);
+          let discAmt = item.discType === 'flat' ? discVal : gross * (discVal / 100);
+          if (discAmt > gross) discAmt = gross;
+          const taxable = Math.max(0, gross - discAmt);
+          const taxRate = taxMode === 'none' ? 0 : Math.max(0, Number(item.tax) || 0);
+          const taxAmt = taxable * (taxRate / 100);
+          const lineTotal = taxable + taxAmt;
+
+          subtotal += taxable;
+          sumLineTax += taxAmt;
+
+          return {
+            ...item,
+            qty,
+            rate,
+            gross,
+            discAmt,
+            taxable,
+            taxRate,
+            taxAmt,
+            lineTotal
+          };
+        });
+
+        const gDiscVal = Math.max(0, Number(state.pricing.globalDisc) || 0);
+        let globalDiscAmt = state.pricing.globalDiscType === 'flat' ? gDiscVal : subtotal * (gDiscVal / 100);
+        if (globalDiscAmt > subtotal) globalDiscAmt = subtotal;
+
+        const discountedSubtotal = Math.max(0, subtotal - globalDiscAmt);
+        const totalTax = subtotal > 0 ? sumLineTax * (discountedSubtotal / subtotal) : 0;
+        const extraCharge = Math.max(0, Number(state.pricing.extraAmount) || 0);
+        const preRound = discountedSubtotal + totalTax + extraCharge;
+        const roundOffAmt = state.pricing.roundOff ? Math.round(preRound) - preRound : 0;
+        const grandTotal = preRound + roundOffAmt;
+        const amountPaid = Math.max(0, Number(state.pricing.amountPaid) || 0);
+        const balanceDue = Math.max(0, grandTotal - amountPaid);
+
+        return {
+          computedItems,
+          subtotal,
+          globalDiscAmt,
+          discountedSubtotal,
+          totalTax,
+          cgst: totalTax / 2,
+          sgst: totalTax / 2,
+          extraCharge,
+          roundOffAmt,
+          grandTotal,
+          amountPaid,
+          balanceDue
+        };
+      }
+
+      // Indian & International Number to Words Converter
+      function numberToWords(amount) {
+        const n = Math.max(0, Number(amount) || 0);
+        const whole = Math.floor(n);
+        const fraction = Math.round((n - whole) * 100);
+
+        const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+          'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+        const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+        function twoDigits(num) {
+          if (num === 0) return '';
+          if (num < 20) return ones[num];
+          return tens[Math.floor(num / 10)] + (num % 10 ? ' ' + ones[num % 10] : '');
+        }
+
+        function threeDigits(num) {
+          const h = Math.floor(num / 100);
+          const rem = num % 100;
+          return (h ? ones[h] + ' Hundred' + (rem ? ' ' : '') : '') + twoDigits(rem);
+        }
+
+        function toIndianWords(num) {
+          if (num === 0) return 'Zero';
+          let str = '';
+          const crore = Math.floor(num / 10000000);
+          num %= 10000000;
+          const lakh = Math.floor(num / 100000);
+          num %= 100000;
+          const thousand = Math.floor(num / 1000);
+          num %= 1000;
+          if (crore) str += toIndianWords(crore) + ' Crore ';
+          if (lakh) str += twoDigits(lakh) + ' Lakh ';
+          if (thousand) str += twoDigits(thousand) + ' Thousand ';
+          if (num) str += threeDigits(num);
+          return str.trim();
+        }
+
+        function toIntlWords(num) {
+          if (num === 0) return 'Zero';
+          let str = '';
+          const billion = Math.floor(num / 1000000000);
+          num %= 1000000000;
+          const million = Math.floor(num / 1000000);
+          num %= 1000000;
+          const thousand = Math.floor(num / 1000);
+          num %= 1000;
+          if (billion) str += threeDigits(billion) + ' Billion ';
+          if (million) str += threeDigits(million) + ' Million ';
+          if (thousand) str += threeDigits(thousand) + ' Thousand ';
+          if (num) str += threeDigits(num);
+          return str.trim();
+        }
+
+        const isINR = state.pricing.currency === 'INR';
+        const majorLabelMap = { INR: 'Rupees', USD: 'Dollars', EUR: 'Euros', GBP: 'Pounds', AED: 'Dirhams', CUSTOM: '' };
+        const minorLabelMap = { INR: 'Paise', USD: 'Cents', EUR: 'Cents', GBP: 'Pence', AED: 'Fils', CUSTOM: 'Subunits' };
+        const majorLabel = majorLabelMap[state.pricing.currency] || '';
+        const minorLabel = minorLabelMap[state.pricing.currency] || '';
+
+        const mainWords = isINR ? toIndianWords(whole) : toIntlWords(whole);
+        let result = (majorLabel ? majorLabel + ' ' : '') + mainWords;
+        if (fraction > 0) {
+          const fracWords = twoDigits(fraction);
+          result += ' and ' + fracWords + (minorLabel ? ' ' + minorLabel : '');
+        }
+        return result + ' Only';
+      }
+
+      // ============================================================
+      // TOAST HELPER
+      // ============================================================
+      let toastTimer = null;
+      function showToast(msg, type = 'success') {
+        const el = document.getElementById('toast');
+        const dot = document.getElementById('toast-dot');
+        const txt = document.getElementById('toast-msg');
+        txt.textContent = msg;
+        dot.className = 'w-2 h-2 rounded-full ' + (type === 'error' ? 'bg-rose-400' : 'bg-emerald-400');
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      // ============================================================
+      // GOOGLE SHEETS (APPS SCRIPT code.gs) SYNC ENGINE
+      // Uses text/plain POST to avoid CORS preflight & 8s timeout guard.
+      // ============================================================
+      function getCloudConfig() {
+        const saved = safeGet(STORAGE_KEYS.CLOUD, {});
+        return {
+          url: (saved.url != null && saved.url !== '') ? saved.url : GOOGLE_SHEETS_CONFIG.DEFAULT_GAS_URL,
+          secret: (saved.secret != null && saved.secret !== '') ? saved.secret : GOOGLE_SHEETS_CONFIG.DEFAULT_API_SECRET,
+          autoSync: saved.autoSync !== false
+        };
+      }
+
+      function saveCloudConfig(cfg) {
+        safeSet(STORAGE_KEYS.CLOUD, cfg);
+      }
+
+      function setCloudStatus(mode, text) {
+        const dot = document.getElementById('cloud-status-dot');
+        const lbl = document.getElementById('cloud-status-text');
+        const badge = document.getElementById('gs-badge');
+        if (dot && lbl) {
+          const dotMap = { connected: 'bg-emerald-400', syncing: 'bg-amber-400 animate-pulse', error: 'bg-rose-400', local: 'bg-slate-400' };
+          dot.className = 'w-2 h-2 rounded-full ' + (dotMap[mode] || 'bg-slate-400');
+          lbl.textContent = text;
+        }
+        if (badge) {
+          const badgeMap = {
+            connected: 'bg-emerald-200 text-emerald-900',
+            syncing: 'bg-amber-200 text-amber-900',
+            error: 'bg-rose-200 text-rose-900',
+            local: 'bg-slate-200 text-slate-700'
+          };
+          badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full ' + (badgeMap[mode] || 'bg-slate-200 text-slate-700');
+          badge.textContent = text;
+        }
+      }
+
+      async function fetchWithTimeout(url, options) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), GOOGLE_SHEETS_CONFIG.FETCH_TIMEOUT_MS) : null;
+        try {
+          const opts = Object.assign({}, options || {}, controller ? { signal: controller.signal } : {});
+          const res = await fetch(url, opts);
+          const text = await res.text();
+          return JSON.parse(text);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
+      async function syncFromGoogleSheets(silent = false) {
+        const cfg = getCloudConfig();
+        if (!cfg.url) {
+          setCloudStatus('local', 'Local Mode');
+          return false;
+        }
+        setCloudStatus('syncing', 'Syncing...');
+        try {
+          const sep = cfg.url.includes('?') ? '&' : '?';
+          const query = `${cfg.url}${sep}action=init${cfg.secret ? '&secret=' + encodeURIComponent(cfg.secret) : ''}`;
+          const data = await fetchWithTimeout(query, { method: 'GET' });
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || 'Invalid response from Apps Script');
+          }
+
+          if (Array.isArray(data.catalog) && data.catalog.length > 0) {
+            SERVICE_CATALOG = data.catalog;
+            renderCatalogChips();
+          }
+
+          if (data.profile && typeof data.profile === 'object') {
+            safeSet(STORAGE_KEYS.PROFILE, data.profile);
+          }
+
+          if (Array.isArray(data.invoices)) {
+            const localHist = safeGet(STORAGE_KEYS.HISTORY, []);
+            const cloudIds = new Set(data.invoices.map((r) => r.id));
+            const merged = data.invoices.concat(localHist.filter((r) => !cloudIds.has(r.id))).slice(0, 60);
+            safeSet(STORAGE_KEYS.HISTORY, merged);
+            renderSavedHistory();
+          }
+
+          setCloudStatus('connected', 'Sheets Connected');
+          const syncEl = document.getElementById('gs-last-sync');
+          if (syncEl) {
+            const count = Array.isArray(data.invoices) ? data.invoices.length : 0;
+            syncEl.textContent = `Last synced: ${new Date().toLocaleTimeString()} • ${count} invoice(s) in Sheet`;
+          }
+          if (!silent) showToast('Synced with Google Sheets');
+          return true;
+        } catch (err) {
+          setCloudStatus('error', 'Sync Failed');
+          if (!silent) showToast('Sheets sync failed (using local backup)', 'error');
+          return false;
+        }
+      }
+
+      async function postToGoogleSheets(payload, successMsg) {
+        const cfg = getCloudConfig();
+        if (!cfg.url) return false;
+        setCloudStatus('syncing', 'Syncing...');
+        try {
+          const body = Object.assign({}, payload, cfg.secret ? { secret: cfg.secret } : {});
+          const data = await fetchWithTimeout(cfg.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(body)
+          });
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || 'Apps Script error');
+          }
+          setCloudStatus('connected', 'Sheets Connected');
+          const syncEl = document.getElementById('gs-last-sync');
+          if (syncEl) syncEl.textContent = `Last synced: ${new Date().toLocaleTimeString()}`;
+          if (successMsg) showToast(successMsg);
+          return true;
+        } catch (err) {
+          setCloudStatus('error', 'Sync Offline');
+          showToast('Saved locally; Google Sheets sync timed out', 'error');
+          return false;
+        }
+      }
+
+      // ============================================================
+      // RENDER LIVE INVOICE PREVIEW
+      // ============================================================
+      function getDefaultLogoSvg(primary, accent, height) {
+        return `<svg xmlns="http://www.w3.org/2000/svg" height="${height}" viewBox="0 0 48 48" fill="none" style="display:block;height:${height}px;width:auto;">
+          <rect width="48" height="48" rx="11" fill="${accent}"/>
+          <path d="M13 33V15h14v4.5h-9v3.5h7.5v4.2H18V33h-5z" fill="#FFFFFF"/>
+          <rect x="30" y="15" width="5" height="18" rx="1.5" fill="#FFFFFF"/>
+          <circle cx="32.5" cy="11.5" r="2.2" fill="#FFFFFF" opacity="0.85"/>
+        </svg>`;
+      }
+
+      function renderInvoicePreview() {
+        const sheet = document.getElementById('invoice-sheet');
+        const totals = calculateTotals();
+        const t = state.theme;
+        const b = state.brand;
+        const d = state.doc;
+        const c = state.client;
+        const col = state.columns;
+        const p = state.pricing;
+        const pay = state.payment;
+        const f = state.footer;
+
+        sheet.style.setProperty('--fi-primary', t.primary);
+        sheet.style.setProperty('--fi-accent', t.accent);
+        sheet.style.setProperty('--fi-link', t.link);
+        sheet.style.setProperty('--fi-font', t.font);
+
+        sheet.className = `rounded-xl shadow-xl border border-slate-200 density-${t.density} tpl-${t.template}`;
+
+        // Update top preview summary pill
+        const fullInvNo = (d.prefix || '') + (d.number || '');
+        const pill = document.getElementById('preview-summary-pill');
+        if (pill) {
+          pill.textContent = `${fullInvNo || 'DRAFT'} • Total ${formatMoney(totals.grandTotal)}`;
+        }
+
+        // Logo HTML
+        let logoHtml = '';
+        if (b.logoMode === 'custom' && b.logoDataUrl) {
+          logoHtml = `<img src="${b.logoDataUrl}" alt="Logo" style="height:${b.logoHeight}px;width:auto;max-width:200px;object-fit:contain;" />`;
+        } else if (b.logoMode === 'default') {
+          logoHtml = getDefaultLogoSvg(t.primary, t.accent, b.logoHeight);
+        }
+
+        // Seller meta lines
+        const sellerMeta = [];
+        if (b.gstin) sellerMeta.push(`<strong>GSTIN:</strong> ${escapeHtml(b.gstin)}`);
+        if (b.udyam) sellerMeta.push(`<strong>Udyam:</strong> ${escapeHtml(b.udyam)}`);
+        if (b.pan) sellerMeta.push(`<strong>PAN:</strong> ${escapeHtml(b.pan)}`);
+
+        const sellerContact = [];
+        if (b.phone) sellerContact.push(escapeHtml(b.phone));
+        if (b.email) sellerContact.push(escapeHtml(b.email));
+        if (b.website) sellerContact.push(escapeHtml(b.website));
+
+        // Status stamp badge
+        let statusBadgeHtml = '';
+        if (pay.statusStamp) {
+          const colors = {
+            'PAID': 'border-emerald-600 text-emerald-700 bg-emerald-50',
+            'PARTIALLY PAID': 'border-amber-600 text-amber-700 bg-amber-50',
+            'UNPAID': 'border-slate-500 text-slate-700 bg-slate-100',
+            'OVERDUE': 'border-rose-600 text-rose-700 bg-rose-50'
+          };
+          const cls = colors[pay.statusStamp] || 'border-slate-500 text-slate-700 bg-slate-100';
+          statusBadgeHtml = `<span class="inline-block px-2.5 py-0.5 rounded border-2 font-extrabold text-[10px] tracking-widest uppercase ${cls}">${escapeHtml(pay.statusStamp)}</span>`;
+        }
+
+        // Header variations by template
+        let headerHtml = '';
+        if (t.template === 'modern') {
+          headerHtml = `
+            <div style="background-color:${t.primary};color:#FFFFFF;" class="px-7 py-6">
+              <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="flex items-start gap-3.5 max-w-[62%]">
+                  ${logoHtml ? `<div class="shrink-0 mt-0.5">${logoHtml}</div>` : ''}
+                  <div>
+                    <div class="text-xl font-extrabold tracking-tight leading-tight">${escapeHtml(b.name || 'Your Company')}</div>
+                    ${b.tagline ? `<div class="text-[11px] opacity-80 mt-0.5">${escapeHtml(b.tagline)}</div>` : ''}
+                    ${b.showMsme && b.msmeBadge ? `<div class="inline-block mt-2 px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide" style="background-color:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);">${escapeHtml(b.msmeBadge)}</div>` : ''}
+                    ${b.address ? `<div class="text-[11px] opacity-80 mt-2 whitespace-pre-line">${escapeHtml(b.address)}</div>` : ''}
+                    ${sellerContact.length ? `<div class="text-[11px] opacity-85 mt-1">${sellerContact.join(' &nbsp;•&nbsp; ')}</div>` : ''}
+                    ${sellerMeta.length ? `<div class="text-[10.5px] opacity-85 mt-1">${sellerMeta.join(' &nbsp;|&nbsp; ')}</div>` : ''}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-2xl font-extrabold tracking-tight uppercase" style="color:${t.accent};">${escapeHtml(d.title || 'INVOICE')}</div>
+                  <div class="text-sm font-mono font-semibold mt-1 text-white"># ${escapeHtml(fullInvNo || '001')}</div>
+                  ${d.planModel ? `<div class="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-white" style="background-color:${t.accent};">${escapeHtml(d.planModel)}</div>` : ''}
+                  ${statusBadgeHtml ? `<div class="mt-2">${statusBadgeHtml}</div>` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="height:4px;background-color:${t.accent};"></div>
+          `;
+        } else if (t.template === 'executive') {
+          headerHtml = `
+            <div class="px-7 pt-7 pb-5 border-b-2" style="border-color:${t.accent};">
+              <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="flex items-start gap-3.5 max-w-[62%]">
+                  ${logoHtml ? `<div class="shrink-0 mt-0.5">${logoHtml}</div>` : ''}
+                  <div>
+                    <div class="text-xl font-extrabold tracking-tight" style="color:${t.primary};">${escapeHtml(b.name || 'Your Company')}</div>
+                    ${b.tagline ? `<div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(b.tagline)}</div>` : ''}
+                    ${b.showMsme && b.msmeBadge ? `<div class="inline-block mt-1.5 px-2 py-0.5 rounded text-[10px] font-semibold" style="background-color:${t.link}15;color:${t.link};">${escapeHtml(b.msmeBadge)}</div>` : ''}
+                    ${b.address ? `<div class="text-[11px] text-slate-600 mt-2 whitespace-pre-line">${escapeHtml(b.address)}</div>` : ''}
+                    ${sellerContact.length ? `<div class="text-[11px] text-slate-600 mt-1">${sellerContact.join(' • ')}</div>` : ''}
+                    ${sellerMeta.length ? `<div class="text-[10.5px] text-slate-600 mt-1">${sellerMeta.join(' | ')}</div>` : ''}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-2xl font-extrabold tracking-tight uppercase" style="color:${t.primary};">${escapeHtml(d.title || 'INVOICE')}</div>
+                  <div class="text-sm font-mono font-bold mt-1" style="color:${t.accent};"># ${escapeHtml(fullInvNo || '001')}</div>
+                  ${d.planModel ? `<div class="inline-block mt-2 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider" style="background-color:${t.primary}12;color:${t.primary};">${escapeHtml(d.planModel)}</div>` : ''}
+                  ${statusBadgeHtml ? `<div class="mt-2">${statusBadgeHtml}</div>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          // Classic GST Grid
+          headerHtml = `
+            <div class="px-7 pt-6 pb-4">
+              <div class="border border-slate-300 rounded-lg overflow-hidden">
+                <div class="px-4 py-2 flex items-center justify-between text-white" style="background-color:${t.primary};">
+                  <span class="font-bold uppercase tracking-wider text-xs">${escapeHtml(d.title || 'TAX INVOICE')}</span>
+                  <span class="font-mono text-xs font-semibold"># ${escapeHtml(fullInvNo || '001')}</span>
+                </div>
+                <div class="p-4 flex flex-wrap items-start justify-between gap-4 bg-white">
+                  <div class="flex items-start gap-3">
+                    ${logoHtml ? `<div class="shrink-0">${logoHtml}</div>` : ''}
+                    <div>
+                      <div class="text-lg font-extrabold" style="color:${t.primary};">${escapeHtml(b.name || 'Your Company')}</div>
+                      ${b.tagline ? `<div class="text-[11px] text-slate-500">${escapeHtml(b.tagline)}</div>` : ''}
+                      ${b.address ? `<div class="text-[11px] text-slate-600 mt-1 whitespace-pre-line">${escapeHtml(b.address)}</div>` : ''}
+                      ${sellerContact.length ? `<div class="text-[11px] text-slate-600 mt-0.5">${sellerContact.join(' | ')}</div>` : ''}
+                      ${sellerMeta.length ? `<div class="text-[10.5px] text-slate-700 mt-1">${sellerMeta.join(' • ')}</div>` : ''}
+                    </div>
+                  </div>
+                  <div class="text-right space-y-1">
+                    ${b.showMsme && b.msmeBadge ? `<div class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(b.msmeBadge)}</div>` : ''}
+                    ${d.planModel ? `<div class="text-[10px] font-bold uppercase px-2 py-0.5 rounded text-white inline-block" style="background-color:${t.accent};">${escapeHtml(d.planModel)}</div>` : ''}
+                    ${statusBadgeHtml ? `<div>${statusBadgeHtml}</div>` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // Metadata Grid (Right side of Bill To block)
+        const metaRows = [];
+        if (d.issueDate) metaRows.push(['Issue Date', formatDateNice(d.issueDate)]);
+        if (d.dueDate) metaRows.push(['Due / Valid Until', formatDateNice(d.dueDate)]);
+        if (d.poNumber) metaRows.push(['PO / Work Order', d.poNumber]);
+        if (d.projectName) metaRows.push(['Project / Site', d.projectName]);
+        if (d.billingPeriod) metaRows.push(['Billing / License', d.billingPeriod]);
+        if (c.placeOfSupply) metaRows.push(['Place of Supply', c.placeOfSupply]);
+        (d.customFields || []).forEach((cf) => {
+          if (cf.label || cf.value) metaRows.push([cf.label || 'Field', cf.value || '']);
+        });
+
+        // Table Header Cells
+        const thStyle = t.template === 'classic'
+          ? `background-color:${t.primary}12;color:${t.primary};`
+          : `background-color:${t.primary};color:#FFFFFF;`;
+
+        let tableHead = '<tr>';
+        if (col.showSno) tableHead += `<th class="py-2.5 px-2.5 text-left font-semibold text-[11px] uppercase tracking-wider w-9" style="${thStyle}">#</th>`;
+        tableHead += `<th class="py-2.5 px-3 text-left font-semibold text-[11px] uppercase tracking-wider" style="${thStyle}">${escapeHtml(col.lblItem || 'Description')}</th>`;
+        if (col.showHsn) tableHead += `<th class="py-2.5 px-2 text-center font-semibold text-[11px] uppercase tracking-wider w-20" style="${thStyle}">HSN/SAC</th>`;
+        tableHead += `<th class="py-2.5 px-2 text-right font-semibold text-[11px] uppercase tracking-wider w-14" style="${thStyle}">${escapeHtml(col.lblQty || 'Qty')}</th>`;
+        if (col.showUnit) tableHead += `<th class="py-2.5 px-2 text-center font-semibold text-[11px] uppercase tracking-wider w-16" style="${thStyle}">Unit</th>`;
+        tableHead += `<th class="py-2.5 px-2.5 text-right font-semibold text-[11px] uppercase tracking-wider w-24" style="${thStyle}">${escapeHtml(col.lblRate || 'Rate')}</th>`;
+        if (col.showDisc) tableHead += `<th class="py-2.5 px-2 text-right font-semibold text-[11px] uppercase tracking-wider w-20" style="${thStyle}">Disc</th>`;
+        if (col.showTax && p.taxMode !== 'none') tableHead += `<th class="py-2.5 px-2 text-right font-semibold text-[11px] uppercase tracking-wider w-16" style="${thStyle}">Tax</th>`;
+        tableHead += `<th class="py-2.5 px-3 text-right font-semibold text-[11px] uppercase tracking-wider w-28" style="${thStyle}">Amount</th>`;
+        tableHead += '</tr>';
+
+        // Table Body Rows
+        let tableBody = '';
+        if (totals.computedItems.length === 0) {
+          tableBody = `<tr><td colspan="9" class="py-8 text-center text-slate-400 italic">No line items added yet. Use the Items & Tax tab to add services.</td></tr>`;
+        } else {
+          totals.computedItems.forEach((it, idx) => {
+            const zebra = idx % 2 === 1 && t.template !== 'classic' ? 'bg-slate-50/70' : 'bg-white';
+            tableBody += `<tr class="${zebra} border-b border-slate-200 align-top">`;
+            if (col.showSno) tableBody += `<td class="py-2.5 px-2.5 text-slate-500 font-medium">${idx + 1}</td>`;
+            tableBody += `<td class="py-2.5 px-3">
+              <div class="font-semibold text-slate-900">${escapeHtml(it.title || 'Untitled Item')}</div>
+              ${it.desc ? `<div class="text-[11px] text-slate-600 mt-0.5 whitespace-pre-line leading-snug">${escapeHtml(it.desc)}</div>` : ''}
+            </td>`;
+            if (col.showHsn) tableBody += `<td class="py-2.5 px-2 text-center font-mono text-[11px] text-slate-600">${escapeHtml(it.hsn || '—')}</td>`;
+            tableBody += `<td class="py-2.5 px-2 text-right font-medium text-slate-800">${it.qty}</td>`;
+            if (col.showUnit) tableBody += `<td class="py-2.5 px-2 text-center text-slate-600 text-[11px]">${escapeHtml(it.unit || '—')}</td>`;
+            tableBody += `<td class="py-2.5 px-2.5 text-right font-mono text-slate-800">${formatMoney(it.rate)}</td>`;
+            if (col.showDisc) {
+              const dLabel = it.disc > 0 ? (it.discType === 'flat' ? formatMoney(it.disc) : `${it.disc}%`) : '—';
+              tableBody += `<td class="py-2.5 px-2 text-right font-mono text-slate-600 text-[11px]">${dLabel}</td>`;
+            }
+            if (col.showTax && p.taxMode !== 'none') {
+              tableBody += `<td class="py-2.5 px-2 text-right font-mono text-slate-600 text-[11px]">${it.taxRate}%</td>`;
+            }
+            tableBody += `<td class="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">${formatMoney(it.lineTotal)}</td>`;
+            tableBody += '</tr>';
+          });
+        }
+
+        // Tax breakdown rows
+        let taxRowsHtml = '';
+        if (p.taxMode === 'cgst_sgst') {
+          taxRowsHtml = `
+            <div class="flex justify-between py-1 text-slate-600"><span>CGST</span><span class="font-mono">${formatMoney(totals.cgst)}</span></div>
+            <div class="flex justify-between py-1 text-slate-600"><span>SGST</span><span class="font-mono">${formatMoney(totals.sgst)}</span></div>
+          `;
+        } else if (p.taxMode === 'igst') {
+          taxRowsHtml = `<div class="flex justify-between py-1 text-slate-600"><span>IGST</span><span class="font-mono">${formatMoney(totals.totalTax)}</span></div>`;
+        } else if (p.taxMode === 'simple') {
+          taxRowsHtml = `<div class="flex justify-between py-1 text-slate-600"><span>${escapeHtml(p.simpleTaxLabel || 'Tax')}</span><span class="font-mono">${formatMoney(totals.totalTax)}</span></div>`;
+        }
+
+        // Bank & UPI block
+        const hasBankInfo = pay.bankName || pay.accountNumber || pay.ifsc || pay.upiId;
+        let paymentHtml = '';
+        if (pay.showPayment && hasBankInfo) {
+          paymentHtml = `
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex items-start justify-between gap-3">
+              <div class="space-y-1 text-[11px] text-slate-700 min-w-0">
+                <div class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color:${t.primary};">Payment & Bank Details</div>
+                ${pay.bankName ? `<div><span class="text-slate-500">Bank:</span> <strong>${escapeHtml(pay.bankName)}</strong>${pay.branch ? ` (${escapeHtml(pay.branch)})` : ''}</div>` : ''}
+                ${pay.accountHolder ? `<div><span class="text-slate-500">A/C Name:</span> <strong>${escapeHtml(pay.accountHolder)}</strong></div>` : ''}
+                ${pay.accountNumber ? `<div><span class="text-slate-500">A/C No:</span> <strong class="font-mono">${escapeHtml(pay.accountNumber)}</strong></div>` : ''}
+                ${pay.ifsc ? `<div><span class="text-slate-500">IFSC:</span> <strong class="font-mono">${escapeHtml(pay.ifsc)}</strong></div>` : ''}
+                ${pay.upiId ? `<div><span class="text-slate-500">UPI ID:</span> <strong class="font-mono" style="color:${t.link};">${escapeHtml(pay.upiId)}</strong></div>` : ''}
+              </div>
+              ${pay.upiId && pay.showQr ? `
+                <div class="shrink-0 text-center">
+                  <div id="inv-upi-qr" class="p-1.5 bg-white border border-slate-200 rounded-lg inline-block"></div>
+                  <div class="text-[9px] font-semibold text-slate-500 mt-1 uppercase tracking-wider">Scan & Pay UPI</div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        // Signature & Seal block
+        const sealHtml = f.showSeal ? `
+          <div class="w-16 h-16 rounded-full border-2 border-dashed flex flex-col items-center justify-center text-center leading-tight opacity-75 shrink-0" style="border-color:${t.link};color:${t.link};transform:rotate(-8deg);">
+            <span class="text-[7px] font-extrabold uppercase tracking-wider px-1">${escapeHtml((b.name || 'COMPANY').slice(0, 16))}</span>
+            <span class="text-[6.5px] font-semibold uppercase mt-0.5">Verified</span>
+          </div>
+        ` : '';
+
+        const watermarkHtml = t.watermark && t.watermarkOpacity > 0
+          ? `<div class="invoice-watermark" style="color:${t.primary};opacity:${(t.watermarkOpacity / 100).toFixed(2)};">${escapeHtml(t.watermark)}</div>`
+          : '';
+
+        sheet.innerHTML = `
+          ${watermarkHtml}
+          <div class="invoice-content-layer flex flex-col min-h-[1080px]">
+            ${headerHtml}
+
+            <div class="px-7 py-5 flex-1 flex flex-col gap-5">
+              <!-- Bill To & Document Meta -->
+              <div class="grid grid-cols-12 gap-4">
+                <div class="col-span-12 sm:col-span-6 bg-slate-50/80 border border-slate-200 rounded-lg p-3.5">
+                  <div class="text-[10px] font-bold uppercase tracking-wider mb-1.5" style="color:${t.accent};">Bill To</div>
+                  <div class="font-bold text-sm text-slate-900">${escapeHtml(c.company || 'Client Company Name')}</div>
+                  ${c.contact ? `<div class="text-xs text-slate-700 font-medium mt-0.5">${escapeHtml(c.contact)}</div>` : ''}
+                  ${c.address ? `<div class="text-[11px] text-slate-600 mt-1 whitespace-pre-line">${escapeHtml(c.address)}</div>` : ''}
+                  <div class="text-[11px] text-slate-600 mt-1.5 space-y-0.5">
+                    ${c.phone ? `<div>Phone: ${escapeHtml(c.phone)}</div>` : ''}
+                    ${c.email ? `<div>Email: ${escapeHtml(c.email)}</div>` : ''}
+                    ${c.gstin ? `<div><strong>GSTIN:</strong> <span class="font-mono">${escapeHtml(c.gstin)}</span></div>` : ''}
+                  </div>
+                </div>
+
+                <div class="col-span-12 sm:col-span-6 bg-white border border-slate-200 rounded-lg p-3.5">
+                  <div class="text-[10px] font-bold uppercase tracking-wider mb-1.5" style="color:${t.primary};">Invoice Details</div>
+                  <div class="space-y-1 text-[11.5px]">
+                    ${metaRows.map(([k, v]) => `
+                      <div class="flex justify-between gap-2 border-b border-slate-100 pb-0.5 last:border-0">
+                        <span class="text-slate-500">${escapeHtml(k)}</span>
+                        <span class="font-semibold text-slate-800 text-right">${escapeHtml(v)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Line Items Table -->
+              <div class="overflow-hidden rounded-lg border border-slate-200">
+                <table class="inv-table w-full border-collapse">
+                  <thead>${tableHead}</thead>
+                  <tbody>${tableBody}</tbody>
+                </table>
+              </div>
+
+              <!-- Totals & Payment Section -->
+              <div class="grid grid-cols-12 gap-5 items-start">
+                <div class="col-span-12 sm:col-span-7 space-y-3">
+                  ${p.showAmountWords ? `
+                    <div class="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5">
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Amount in Words</div>
+                      <div class="text-xs font-semibold text-slate-800 mt-0.5">${escapeHtml(numberToWords(totals.grandTotal))}</div>
+                    </div>
+                  ` : ''}
+                  ${paymentHtml}
+                </div>
+
+                <div class="col-span-12 sm:col-span-5">
+                  <div class="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <div class="px-3.5 py-2.5 space-y-1 text-xs">
+                      <div class="flex justify-between py-1 text-slate-600">
+                        <span>Taxable Subtotal</span>
+                        <span class="font-mono font-medium text-slate-800">${formatMoney(totals.subtotal)}</span>
+                      </div>
+                      ${totals.globalDiscAmt > 0 ? `
+                        <div class="flex justify-between py-1 text-emerald-700">
+                          <span>Discount ${p.globalDiscType === 'percent' ? `(${p.globalDisc}%)` : ''}</span>
+                          <span class="font-mono">-${formatMoney(totals.globalDiscAmt)}</span>
+                        </div>
+                      ` : ''}
+                      ${taxRowsHtml}
+                      ${totals.extraCharge > 0 ? `
+                        <div class="flex justify-between py-1 text-slate-600">
+                          <span>${escapeHtml(p.extraLabel || 'Additional Charges')}</span>
+                          <span class="font-mono">${formatMoney(totals.extraCharge)}</span>
+                        </div>
+                      ` : ''}
+                      ${p.roundOff && Math.abs(totals.roundOffAmt) > 0.0001 ? `
+                        <div class="flex justify-between py-1 text-slate-500 text-[11px]">
+                          <span>Round Off</span>
+                          <span class="font-mono">${totals.roundOffAmt >= 0 ? '+' : ''}${formatMoney(totals.roundOffAmt)}</span>
+                        </div>
+                      ` : ''}
+                    </div>
+                    <div class="px-3.5 py-3 flex justify-between items-center text-white" style="background-color:${t.primary};">
+                      <span class="font-bold uppercase tracking-wider text-xs">Grand Total</span>
+                      <span class="font-mono font-extrabold text-base">${formatMoney(totals.grandTotal)}</span>
+                    </div>
+                    ${totals.amountPaid > 0 ? `
+                      <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 space-y-1 text-xs">
+                        <div class="flex justify-between text-emerald-700 font-medium">
+                          <span>Amount Paid / Advance</span>
+                          <span class="font-mono">-${formatMoney(totals.amountPaid)}</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-sm pt-1 border-t border-slate-200" style="color:${t.accent};">
+                          <span>Balance Due</span>
+                          <span class="font-mono">${formatMoney(totals.balanceDue)}</span>
+                        </div>
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Terms, Notes & Authorized Signatory -->
+              <div class="mt-auto pt-4 border-t border-slate-200 grid grid-cols-12 gap-5 items-end">
+                <div class="col-span-12 sm:col-span-7 space-y-2.5">
+                  ${f.terms ? `
+                    <div>
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Terms & Conditions</div>
+                      <div class="text-[10.5px] text-slate-600 whitespace-pre-line leading-relaxed">${escapeHtml(f.terms)}</div>
+                    </div>
+                  ` : ''}
+                  ${f.notes ? `
+                    <div class="text-[11px] text-slate-700 italic bg-slate-50 px-3 py-2 rounded border-l-2" style="border-color:${t.accent};">
+                      ${escapeHtml(f.notes)}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="col-span-12 sm:col-span-5 flex flex-col items-end justify-end text-right">
+                  <div class="flex items-end gap-3 mb-1.5">
+                    ${sealHtml}
+                    <div class="flex flex-col items-end">
+                      <div class="text-[10px] font-semibold text-slate-500 mb-1">For ${escapeHtml(b.name || 'Company')}</div>
+                      ${f.sigDataUrl
+                        ? `<img src="${f.sigDataUrl}" alt="Signature" class="h-12 w-auto max-w-[160px] object-contain" />`
+                        : `<div class="h-12 w-36 border-b border-slate-300"></div>`
+                      }
+                    </div>
+                  </div>
+                  <div class="text-xs font-bold text-slate-900">${escapeHtml(f.sigName || 'Authorized Signatory')}</div>
+                  ${f.sigRole ? `<div class="text-[10.5px] text-slate-500">${escapeHtml(f.sigRole)}</div>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <!-- Footer Strip -->
+            ${f.caption ? `
+              <div class="px-7 py-2.5 bg-slate-50 border-t border-slate-200 text-center text-[10px] text-slate-500 font-medium">
+                ${escapeHtml(f.caption)}
+              </div>
+            ` : ''}
+          </div>
+        `;
+
+        // Render live UPI QR Code if enabled & library available
+        if (pay.showPayment && pay.upiId && pay.showQr) {
+          const qrEl = document.getElementById('inv-upi-qr');
+          if (qrEl && typeof QRCode !== 'undefined') {
+            qrEl.innerHTML = '';
+            const payAmt = (totals.amountPaid > 0 ? totals.balanceDue : totals.grandTotal).toFixed(2);
+            const upiUri = `upi://pay?pa=${encodeURIComponent(pay.upiId.trim())}&pn=${encodeURIComponent(b.name || 'Field Incharge')}&am=${payAmt}&cu=INR&tn=${encodeURIComponent('Invoice ' + fullInvNo)}`;
+            try {
+              new QRCode(qrEl, {
+                text: upiUri,
+                width: 84,
+                height: 84,
+                colorDark: '#0F172A',
+                colorLight: '#FFFFFF',
+                correctLevel: QRCode.CorrectLevel.M
+              });
+            } catch (err) {
+              qrEl.innerHTML = '<div class="text-[9px] text-slate-400 p-2">UPI QR</div>';
+            }
+          }
+        }
+
+        // Persist working state
+        safeSet(STORAGE_KEYS.CURRENT, state);
+      }
+
+      // ============================================================
+      // RENDER DYNAMIC EDITOR LISTS (ITEMS, CUSTOM FIELDS, CATALOG, SAVED)
+      // ============================================================
+      function renderCatalogChips() {
+        const wrap = document.getElementById('catalog-chips');
+        wrap.innerHTML = SERVICE_CATALOG.map((svc) => `
+          <button type="button" data-svc-id="${svc.id}" class="svc-chip px-2.5 py-1 rounded-full bg-white border border-orange-200 hover:bg-orange-600 hover:text-white hover:border-orange-600 text-[11px] font-semibold text-orange-900 transition shadow-2xs">
+            + ${escapeHtml(svc.label)}
+          </button>
+        `).join('');
+      }
+
+      function renderCustomFieldsEditor() {
+        const list = document.getElementById('custom-fields-list');
+        const fields = state.doc.customFields || [];
+        if (fields.length === 0) {
+          list.innerHTML = '<div class="text-[11px] text-slate-400 italic">No extra fields yet. Click "Add Field" for Contract ID, GST Reverse Charge, Plant Unit, etc.</div>';
+          return;
+        }
+        list.innerHTML = fields.map((cf, idx) => `
+          <div class="flex items-center gap-1.5" data-cf-idx="${idx}">
+            <input type="text" data-cf-prop="label" value="${escapeHtml(cf.label)}" class="fi-input text-xs flex-1" placeholder="Field Label" />
+            <input type="text" data-cf-prop="value" value="${escapeHtml(cf.value)}" class="fi-input text-xs flex-1" placeholder="Field Value" />
+            <button type="button" data-cf-del="${idx}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50" title="Remove field">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `).join('');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderItemsEditor() {
+        const wrap = document.getElementById('items-editor-list');
+        if (state.items.length === 0) {
+          wrap.innerHTML = '<div class="text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-center">No line items. Click a Field Incharge preset above or "Add Blank Item".</div>';
+          return;
+        }
+        wrap.innerHTML = state.items.map((item, idx) => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2" data-item-id="${item.id}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-500 uppercase">Item #${idx + 1}</span>
+              <div class="flex items-center gap-1">
+                <button type="button" data-item-act="up" data-idx="${idx}" class="p-1 rounded hover:bg-slate-200 text-slate-600" title="Move Up"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+                <button type="button" data-item-act="down" data-idx="${idx}" class="p-1 rounded hover:bg-slate-200 text-slate-600" title="Move Down"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+                <button type="button" data-item-act="dup" data-idx="${idx}" class="p-1 rounded hover:bg-slate-200 text-slate-600" title="Duplicate"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                <button type="button" data-item-act="del" data-idx="${idx}" class="p-1 rounded hover:bg-rose-100 text-rose-600" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <input type="text" data-field="title" value="${escapeHtml(item.title)}" class="fi-input font-semibold" placeholder="Service or product title" />
+            <textarea rows="2" data-field="desc" class="fi-input text-xs" placeholder="Deliverables, scope, or specifications (optional)">${escapeHtml(item.desc)}</textarea>
+            <div class="grid grid-cols-6 gap-1.5">
+              <div class="col-span-2">
+                <label class="fi-label">HSN/SAC</label>
+                <input type="text" data-field="hsn" value="${escapeHtml(item.hsn)}" class="fi-input font-mono text-xs" placeholder="998313" />
+              </div>
+              <div class="col-span-1">
+                <label class="fi-label">Qty</label>
+                <input type="number" min="0" step="0.01" data-field="qty" value="${item.qty}" class="fi-input text-xs" />
+              </div>
+              <div class="col-span-1">
+                <label class="fi-label">Unit</label>
+                <input type="text" data-field="unit" value="${escapeHtml(item.unit)}" class="fi-input text-xs" placeholder="Nos" />
+              </div>
+              <div class="col-span-2">
+                <label class="fi-label">Rate</label>
+                <input type="number" min="0" step="0.01" data-field="rate" value="${item.rate}" class="fi-input font-mono text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <div>
+                <label class="fi-label">Item Disc</label>
+                <input type="number" min="0" step="0.01" data-field="disc" value="${item.disc || 0}" class="fi-input text-xs" />
+              </div>
+              <div>
+                <label class="fi-label">Disc Type</label>
+                <select data-field="discType" class="fi-input text-xs">
+                  <option value="percent" ${item.discType !== 'flat' ? 'selected' : ''}>%</option>
+                  <option value="flat" ${item.discType === 'flat' ? 'selected' : ''}>Flat</option>
+                </select>
+              </div>
+              <div>
+                <label class="fi-label">Tax %</label>
+                <input type="number" min="0" max="100" step="0.1" data-field="tax" value="${item.tax}" class="fi-input text-xs" />
+              </div>
+            </div>
+          </div>
+        `).join('');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderSavedHistory() {
+        const list = document.getElementById('saved-invoices-list');
+        const query = (document.getElementById('inp-search-saved').value || '').trim().toLowerCase();
+        const history = safeGet(STORAGE_KEYS.HISTORY, []);
+        document.getElementById('saved-count').textContent = String(history.length);
+
+        const filtered = history.filter((rec) => {
+          if (!query) return true;
+          return (rec.invNo || '').toLowerCase().includes(query) ||
+                 (rec.client || '').toLowerCase().includes(query) ||
+                 (rec.plan || '').toLowerCase().includes(query);
+        });
+
+        if (filtered.length === 0) {
+          list.innerHTML = '<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-5 text-center">No saved invoices found. Click <strong>Save</strong> in the top bar to archive the current invoice.</div>';
+          return;
+        }
+
+        list.innerHTML = filtered.map((rec) => `
+          <div class="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 hover:border-slate-300 transition">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-xs font-bold text-slate-900">${escapeHtml(rec.invNo)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">${escapeHtml(rec.docType)}</span>
+              </div>
+              <div class="text-xs font-medium text-slate-700 truncate mt-0.5">${escapeHtml(rec.client || 'Unnamed Client')}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(rec.date)} • <strong class="text-slate-800">${escapeHtml(rec.totalFormatted)}</strong></div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-hist-act="load" data-hist-id="${rec.id}" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Load</button>
+              <button type="button" data-hist-act="del" data-hist-id="${rec.id}" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `).join('');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // ============================================================
+      // SYNC FORM INPUTS FROM STATE
+      // ============================================================
+      function syncInputsFromState() {
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val == null ? '' : val; };
+        const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+
+        // Theme
+        setVal('inp-primary-color', state.theme.primary);
+        setVal('inp-primary-hex', state.theme.primary);
+        setVal('inp-accent-color', state.theme.accent);
+        setVal('inp-accent-hex', state.theme.accent);
+        setVal('inp-link-color', state.theme.link);
+        setVal('inp-link-hex', state.theme.link);
+        setVal('sel-font', state.theme.font);
+        setVal('sel-density', state.theme.density);
+        setVal('inp-watermark', state.theme.watermark);
+        setVal('inp-watermark-op', state.theme.watermarkOpacity);
+        document.getElementById('lbl-watermark-op').textContent = state.theme.watermarkOpacity + '%';
+
+        document.querySelectorAll('.tpl-choice').forEach((btn) => {
+          const active = btn.dataset.template === state.theme.template;
+          btn.className = 'tpl-choice px-2 py-2 rounded-lg border text-xs font-semibold text-center transition ' +
+            (active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100');
+        });
+
+        // Brand
+        setVal('inp-logo-height', state.brand.logoHeight);
+        document.getElementById('lbl-logo-height').textContent = state.brand.logoHeight + 'px';
+        setVal('inp-brand-name', state.brand.name);
+        setVal('inp-brand-tagline', state.brand.tagline);
+        setChk('chk-show-msme', state.brand.showMsme);
+        setVal('inp-msme-badge', state.brand.msmeBadge);
+        setVal('inp-seller-address', state.brand.address);
+        setVal('inp-seller-email', state.brand.email);
+        setVal('inp-seller-phone', state.brand.phone);
+        setVal('inp-seller-website', state.brand.website);
+        setVal('inp-seller-gstin', state.brand.gstin);
+        setVal('inp-seller-udyam', state.brand.udyam);
+        setVal('inp-seller-pan', state.brand.pan);
+
+        // Doc & Client
+        setVal('sel-doc-type', state.doc.type);
+        setVal('inp-doc-title', state.doc.title);
+        setVal('inp-inv-prefix', state.doc.prefix);
+        setVal('inp-inv-number', state.doc.number);
+        setVal('inp-issue-date', state.doc.issueDate);
+        setVal('inp-due-date', state.doc.dueDate);
+        setVal('sel-plan-model', state.doc.planModel);
+        setVal('inp-po-number', state.doc.poNumber);
+        setVal('inp-project-name', state.doc.projectName);
+        setVal('inp-billing-period', state.doc.billingPeriod);
+
+        setVal('inp-client-company', state.client.company);
+        setVal('inp-client-contact', state.client.contact);
+        setVal('inp-client-address', state.client.address);
+        setVal('inp-client-phone', state.client.phone);
+        setVal('inp-client-email', state.client.email);
+        setVal('inp-client-gstin', state.client.gstin);
+        setVal('inp-place-supply', state.client.placeOfSupply);
+
+        // Pricing & Columns
+        setVal('sel-currency', state.pricing.currency);
+        setVal('inp-custom-currency', state.pricing.customCurrency);
+        document.getElementById('custom-currency-wrap').classList.toggle('hidden', state.pricing.currency !== 'CUSTOM');
+
+        setVal('sel-tax-mode', state.pricing.taxMode);
+        setVal('inp-simple-tax-label', state.pricing.simpleTaxLabel);
+        document.getElementById('simple-tax-label-wrap').classList.toggle('hidden', state.pricing.taxMode !== 'simple');
+
+        setVal('inp-global-disc', state.pricing.globalDisc);
+        setVal('sel-global-disc-type', state.pricing.globalDiscType);
+        setVal('inp-amount-paid', state.pricing.amountPaid);
+        setVal('inp-extra-label', state.pricing.extraLabel);
+        setVal('inp-extra-amount', state.pricing.extraAmount);
+        setChk('chk-round-off', state.pricing.roundOff);
+        setChk('chk-amount-words', state.pricing.showAmountWords);
+
+        setChk('col-show-sno', state.columns.showSno);
+        setChk('col-show-hsn', state.columns.showHsn);
+        setChk('col-show-unit', state.columns.showUnit);
+        setChk('col-show-disc', state.columns.showDisc);
+        setChk('col-show-tax', state.columns.showTax);
+        setVal('col-lbl-item', state.columns.lblItem);
+        setVal('col-lbl-qty', state.columns.lblQty);
+        setVal('col-lbl-rate', state.columns.lblRate);
+
+        // Payment & Footer
+        setChk('chk-show-payment', state.payment.showPayment);
+        setVal('sel-status-stamp', state.payment.statusStamp);
+        setVal('inp-upi-id', state.payment.upiId);
+        setVal('inp-bank-name', state.payment.bankName);
+        setVal('inp-bank-holder', state.payment.accountHolder);
+        setVal('inp-bank-acc', state.payment.accountNumber);
+        setVal('inp-bank-ifsc', state.payment.ifsc);
+        setVal('inp-bank-branch', state.payment.branch);
+        setChk('chk-show-qr', state.payment.showQr);
+
+        setVal('inp-terms', state.footer.terms);
+        setVal('inp-notes', state.footer.notes);
+        setVal('inp-footer-caption', state.footer.caption);
+        setVal('inp-sig-name', state.footer.sigName);
+        setVal('inp-sig-role', state.footer.sigRole);
+        setChk('chk-show-seal', state.footer.showSeal);
+
+        renderCustomFieldsEditor();
+        renderItemsEditor();
+        renderSavedHistory();
+      }
+
+      // ============================================================
+      // WIRE UP ALL INTERACTIVE CONTROLS
+      // ============================================================
+      function bindInput(id, setter, evt = 'input') {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener(evt, () => {
+          setter(el.type === 'checkbox' ? el.checked : el.value);
+          renderInvoicePreview();
+        });
+      }
+
+      function setupEventListeners() {
+        // Editor Tabs
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            const target = btn.dataset.tab;
+            document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+            document.getElementById('panel-' + target).classList.remove('hidden');
+          });
+        });
+
+        // Mobile Editor/Preview Switcher
+        const mobEd = document.getElementById('mob-tab-editor');
+        const mobPr = document.getElementById('mob-tab-preview');
+        const edPane = document.getElementById('editor-pane');
+        const prPane = document.getElementById('preview-pane');
+
+        mobEd.addEventListener('click', () => {
+          edPane.classList.remove('hidden');
+          prPane.classList.add('hidden');
+          prPane.classList.remove('flex');
+          mobEd.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-orange-600 text-white';
+          mobPr.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-300';
+        });
+        mobPr.addEventListener('click', () => {
+          edPane.classList.add('hidden');
+          prPane.classList.remove('hidden');
+          prPane.classList.add('flex');
+          mobPr.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-orange-600 text-white';
+          mobEd.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-300';
+        });
+
+        // Template Choices
+        document.querySelectorAll('.tpl-choice').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.theme.template = btn.dataset.template;
+            syncInputsFromState();
+            renderInvoicePreview();
+          });
+        });
+
+        // Quick Palettes
+        document.querySelectorAll('.palette-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const [p, a, l] = btn.dataset.palette.split(',');
+            state.theme.primary = p;
+            state.theme.accent = a;
+            state.theme.link = l;
+            syncInputsFromState();
+            renderInvoicePreview();
+          });
+        });
+
+        // Color Pickers & Hex Sync
+        function bindColor(pickerId, hexId, prop) {
+          const pEl = document.getElementById(pickerId);
+          const hEl = document.getElementById(hexId);
+          pEl.addEventListener('input', () => {
+            state.theme[prop] = pEl.value;
+            hEl.value = pEl.value.toUpperCase();
+            renderInvoicePreview();
+          });
+          hEl.addEventListener('input', () => {
+            if (/^#[0-9A-Fa-f]{6}$/.test(hEl.value.trim())) {
+              state.theme[prop] = hEl.value.trim();
+              pEl.value = hEl.value.trim();
+              renderInvoicePreview();
+            }
+          });
+        }
+        bindColor('inp-primary-color', 'inp-primary-hex', 'primary');
+        bindColor('inp-accent-color', 'inp-accent-hex', 'accent');
+        bindColor('inp-link-color', 'inp-link-hex', 'link');
+
+        bindInput('sel-font', (v) => state.theme.font = v, 'change');
+        bindInput('sel-density', (v) => state.theme.density = v, 'change');
+        bindInput('inp-watermark', (v) => state.theme.watermark = v);
+        bindInput('inp-watermark-op', (v) => {
+          state.theme.watermarkOpacity = Number(v) || 0;
+          document.getElementById('lbl-watermark-op').textContent = state.theme.watermarkOpacity + '%';
+        });
+
+        // Logo Controls
+        document.getElementById('inp-logo-file').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.brand.logoDataUrl = reader.result;
+            state.brand.logoMode = 'custom';
+            renderInvoicePreview();
+            showToast('Custom logo applied');
+          };
+          reader.readAsDataURL(file);
+        });
+        document.getElementById('btn-logo-default').addEventListener('click', () => {
+          state.brand.logoMode = 'default';
+          renderInvoicePreview();
+        });
+        document.getElementById('btn-logo-hide').addEventListener('click', () => {
+          state.brand.logoMode = 'hidden';
+          renderInvoicePreview();
+        });
+        bindInput('inp-logo-height', (v) => {
+          state.brand.logoHeight = Number(v) || 44;
+          document.getElementById('lbl-logo-height').textContent = state.brand.logoHeight + 'px';
+        });
+
+        // Brand Inputs
+        bindInput('inp-brand-name', (v) => state.brand.name = v);
+        bindInput('inp-brand-tagline', (v) => state.brand.tagline = v);
+        bindInput('chk-show-msme', (v) => state.brand.showMsme = v, 'change');
+        bindInput('inp-msme-badge', (v) => state.brand.msmeBadge = v);
+        bindInput('inp-seller-address', (v) => state.brand.address = v);
+        bindInput('inp-seller-email', (v) => state.brand.email = v);
+        bindInput('inp-seller-phone', (v) => state.brand.phone = v);
+        bindInput('inp-seller-website', (v) => state.brand.website = v);
+        bindInput('inp-seller-gstin', (v) => state.brand.gstin = v);
+        bindInput('inp-seller-udyam', (v) => state.brand.udyam = v);
+        bindInput('inp-seller-pan', (v) => state.brand.pan = v);
+
+        // Save Default Business Profile (Local + Google Sheets if connected)
+        function buildProfilePayload() {
+          return {
+            brand: state.brand,
+            theme: state.theme,
+            payment: state.payment,
+            footer: {
+              sigName: state.footer.sigName,
+              sigRole: state.footer.sigRole,
+              sigDataUrl: state.footer.sigDataUrl,
+              caption: state.footer.caption
+            }
+          };
+        }
+
+        document.getElementById('btn-save-profile').addEventListener('click', () => {
+          const profileObj = buildProfilePayload();
+          safeSet(STORAGE_KEYS.PROFILE, profileObj);
+          const cfg = getCloudConfig();
+          if (cfg.url && cfg.autoSync) {
+            postToGoogleSheets({ action: 'save_profile', profile: profileObj }, 'Profile saved & synced to Sheets');
+          } else {
+            showToast('Default business profile saved');
+          }
+        });
+
+        // Cloud Status Pill opens Saved / Sync tab
+        document.getElementById('btn-cloud-status').addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          const histBtn = document.querySelector('.tab-btn[data-tab="history"]');
+          if (histBtn) histBtn.classList.add('active');
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+          document.getElementById('panel-history').classList.remove('hidden');
+        });
+
+        // Google Sheets Config Controls
+        document.getElementById('btn-gas-sync').addEventListener('click', () => {
+          const url = (document.getElementById('inp-gas-url').value || '').trim();
+          const secret = (document.getElementById('inp-gas-secret').value || '').trim();
+          const autoSync = document.getElementById('chk-gas-autosync').checked;
+          if (!url || !url.startsWith('https://')) {
+            showToast('Enter a valid https:// Apps Script URL', 'error');
+            return;
+          }
+          saveCloudConfig({ url, secret, autoSync });
+          syncFromGoogleSheets(false);
+        });
+
+        document.getElementById('btn-gas-push-profile').addEventListener('click', () => {
+          const url = (document.getElementById('inp-gas-url').value || '').trim();
+          const secret = (document.getElementById('inp-gas-secret').value || '').trim();
+          const autoSync = document.getElementById('chk-gas-autosync').checked;
+          if (!url || !url.startsWith('https://')) {
+            showToast('Enter your Apps Script URL first', 'error');
+            return;
+          }
+          saveCloudConfig({ url, secret, autoSync });
+          const profileObj = buildProfilePayload();
+          safeSet(STORAGE_KEYS.PROFILE, profileObj);
+          postToGoogleSheets({ action: 'save_profile', profile: profileObj }, 'Business profile pushed to Sheets');
+        });
+
+        document.getElementById('btn-gas-clear').addEventListener('click', () => {
+          saveCloudConfig({ url: '', secret: '', autoSync: true });
+          document.getElementById('inp-gas-url').value = '';
+          document.getElementById('inp-gas-secret').value = '';
+          document.getElementById('gs-last-sync').textContent = '';
+          setCloudStatus('local', 'Local Mode');
+          showToast('Disconnected from Google Sheets');
+        });
+
+        document.getElementById('chk-gas-autosync').addEventListener('change', (e) => {
+          const cfg = getCloudConfig();
+          cfg.autoSync = e.target.checked;
+          saveCloudConfig(cfg);
+        });
+
+        // Document & Client Inputs
+        document.getElementById('sel-doc-type').addEventListener('change', (e) => {
+          state.doc.type = e.target.value;
+          state.doc.title = e.target.value;
+          document.getElementById('inp-doc-title').value = e.target.value;
+          if (e.target.value === 'BILL OF SUPPLY') {
+            state.pricing.taxMode = 'none';
+            document.getElementById('sel-tax-mode').value = 'none';
+          }
+          renderInvoicePreview();
+        });
+        bindInput('inp-doc-title', (v) => state.doc.title = v);
+        bindInput('inp-inv-prefix', (v) => state.doc.prefix = v);
+        bindInput('inp-inv-number', (v) => state.doc.number = v);
+        document.getElementById('btn-next-num').addEventListener('click', () => {
+          const cur = state.doc.number || '001';
+          const num = parseInt(cur.replace(/\D/g, ''), 10) || 0;
+          const pad = Math.max(3, cur.length);
+          state.doc.number = String(num + 1).padStart(pad, '0');
+          document.getElementById('inp-inv-number').value = state.doc.number;
+          renderInvoicePreview();
+        });
+
+        bindInput('inp-issue-date', (v) => state.doc.issueDate = v, 'change');
+        bindInput('inp-due-date', (v) => state.doc.dueDate = v, 'change');
+        document.querySelectorAll('.due-quick-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const days = Number(btn.dataset.dueDays) || 0;
+            state.doc.dueDate = addDaysISO(state.doc.issueDate, days);
+            document.getElementById('inp-due-date').value = state.doc.dueDate;
+            renderInvoicePreview();
+          });
+        });
+
+        bindInput('sel-plan-model', (v) => state.doc.planModel = v, 'change');
+        bindInput('inp-po-number', (v) => state.doc.poNumber = v);
+        bindInput('inp-project-name', (v) => state.doc.projectName = v);
+        bindInput('inp-billing-period', (v) => state.doc.billingPeriod = v);
+
+        bindInput('inp-client-company', (v) => state.client.company = v);
+        bindInput('inp-client-contact', (v) => state.client.contact = v);
+        bindInput('inp-client-address', (v) => state.client.address = v);
+        bindInput('inp-client-phone', (v) => state.client.phone = v);
+        bindInput('inp-client-email', (v) => state.client.email = v);
+        bindInput('inp-client-gstin', (v) => state.client.gstin = v);
+        bindInput('inp-place-supply', (v) => state.client.placeOfSupply = v);
+
+        // Custom Metadata Fields
+        document.getElementById('btn-add-custom-field').addEventListener('click', () => {
+          state.doc.customFields.push({ label: 'Reference', value: '' });
+          renderCustomFieldsEditor();
+          renderInvoicePreview();
+        });
+        document.getElementById('custom-fields-list').addEventListener('input', (e) => {
+          const row = e.target.closest('[data-cf-idx]');
+          if (!row) return;
+          const idx = Number(row.dataset.cfIdx);
+          const prop = e.target.dataset.cfProp;
+          if (state.doc.customFields[idx] && prop) {
+            state.doc.customFields[idx][prop] = e.target.value;
+            renderInvoicePreview();
+          }
+        });
+        document.getElementById('custom-fields-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-cf-del]');
+          if (!btn) return;
+          state.doc.customFields.splice(Number(btn.dataset.cfDel), 1);
+          renderCustomFieldsEditor();
+          renderInvoicePreview();
+        });
+
+        // Service Catalog Quick-Add
+        document.getElementById('catalog-chips').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-svc-id]');
+          if (!btn) return;
+          const svc = SERVICE_CATALOG.find((s) => s.id === btn.dataset.svcId);
+          if (!svc) return;
+          state.items.push({
+            id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            title: svc.title,
+            desc: svc.desc,
+            hsn: svc.hsn,
+            qty: svc.qty,
+            unit: svc.unit,
+            rate: svc.rate,
+            disc: 0,
+            discType: 'percent',
+            tax: svc.tax
+          });
+          renderItemsEditor();
+          renderInvoicePreview();
+          showToast(`Added "${svc.label}"`);
+        });
+
+        // Add Blank Item
+        document.getElementById('btn-add-item').addEventListener('click', () => {
+          state.items.push({
+            id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            title: '',
+            desc: '',
+            hsn: '998314',
+            qty: 1,
+            unit: 'Nos',
+            rate: 0,
+            disc: 0,
+            discType: 'percent',
+            tax: 18
+          });
+          renderItemsEditor();
+          renderInvoicePreview();
+        });
+
+        // Line Items Delegated Events
+        const itemsList = document.getElementById('items-editor-list');
+        itemsList.addEventListener('input', (e) => {
+          const card = e.target.closest('[data-item-id]');
+          if (!card) return;
+          const field = e.target.dataset.field;
+          if (!field) return;
+          const item = state.items.find((it) => it.id === card.dataset.itemId);
+          if (!item) return;
+          item[field] = ['qty', 'rate', 'disc', 'tax'].includes(field) ? (Number(e.target.value) || 0) : e.target.value;
+          renderInvoicePreview();
+        });
+        itemsList.addEventListener('change', (e) => {
+          const card = e.target.closest('[data-item-id]');
+          if (!card || e.target.dataset.field !== 'discType') return;
+          const item = state.items.find((it) => it.id === card.dataset.itemId);
+          if (item) {
+            item.discType = e.target.value;
+            renderInvoicePreview();
+          }
+        });
+        itemsList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-item-act]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.idx);
+          const act = btn.dataset.itemAct;
+          if (act === 'del') {
+            state.items.splice(idx, 1);
+          } else if (act === 'dup') {
+            const copy = Object.assign({}, state.items[idx], { id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) });
+            state.items.splice(idx + 1, 0, copy);
+          } else if (act === 'up' && idx > 0) {
+            const tmp = state.items[idx - 1];
+            state.items[idx - 1] = state.items[idx];
+            state.items[idx] = tmp;
+          } else if (act === 'down' && idx < state.items.length - 1) {
+            const tmp = state.items[idx + 1];
+            state.items[idx + 1] = state.items[idx];
+            state.items[idx] = tmp;
+          }
+          renderItemsEditor();
+          renderInvoicePreview();
+        });
+
+        // Currency, Tax & Columns
+        document.getElementById('sel-currency').addEventListener('change', (e) => {
+          state.pricing.currency = e.target.value;
+          document.getElementById('custom-currency-wrap').classList.toggle('hidden', e.target.value !== 'CUSTOM');
+          renderInvoicePreview();
+        });
+        bindInput('inp-custom-currency', (v) => state.pricing.customCurrency = v);
+
+        document.getElementById('sel-tax-mode').addEventListener('change', (e) => {
+          state.pricing.taxMode = e.target.value;
+          document.getElementById('simple-tax-label-wrap').classList.toggle('hidden', e.target.value !== 'simple');
+          renderInvoicePreview();
+        });
+        bindInput('inp-simple-tax-label', (v) => state.pricing.simpleTaxLabel = v);
+        bindInput('inp-global-disc', (v) => state.pricing.globalDisc = Number(v) || 0);
+        bindInput('sel-global-disc-type', (v) => state.pricing.globalDiscType = v, 'change');
+        bindInput('inp-amount-paid', (v) => state.pricing.amountPaid = Number(v) || 0);
+        bindInput('inp-extra-label', (v) => state.pricing.extraLabel = v);
+        bindInput('inp-extra-amount', (v) => state.pricing.extraAmount = Number(v) || 0);
+        bindInput('chk-round-off', (v) => state.pricing.roundOff = v, 'change');
+        bindInput('chk-amount-words', (v) => state.pricing.showAmountWords = v, 'change');
+
+        bindInput('col-show-sno', (v) => state.columns.showSno = v, 'change');
+        bindInput('col-show-hsn', (v) => state.columns.showHsn = v, 'change');
+        bindInput('col-show-unit', (v) => state.columns.showUnit = v, 'change');
+        bindInput('col-show-disc', (v) => state.columns.showDisc = v, 'change');
+        bindInput('col-show-tax', (v) => state.columns.showTax = v, 'change');
+        bindInput('col-lbl-item', (v) => state.columns.lblItem = v);
+        bindInput('col-lbl-qty', (v) => state.columns.lblQty = v);
+        bindInput('col-lbl-rate', (v) => state.columns.lblRate = v);
+
+        // Payment & Terms
+        bindInput('chk-show-payment', (v) => state.payment.showPayment = v, 'change');
+        bindInput('sel-status-stamp', (v) => state.payment.statusStamp = v, 'change');
+        bindInput('inp-upi-id', (v) => state.payment.upiId = v);
+        bindInput('inp-bank-name', (v) => state.payment.bankName = v);
+        bindInput('inp-bank-holder', (v) => state.payment.accountHolder = v);
+        bindInput('inp-bank-acc', (v) => state.payment.accountNumber = v);
+        bindInput('inp-bank-ifsc', (v) => state.payment.ifsc = v);
+        bindInput('inp-bank-branch', (v) => state.payment.branch = v);
+        bindInput('chk-show-qr', (v) => state.payment.showQr = v, 'change');
+
+        document.querySelectorAll('.terms-tpl-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tpl = TERMS_TEMPLATES[btn.dataset.termsTpl];
+            if (tpl) {
+              state.footer.terms = tpl;
+              document.getElementById('inp-terms').value = tpl;
+              renderInvoicePreview();
+              showToast('Terms template loaded');
+            }
+          });
+        });
+
+        bindInput('inp-terms', (v) => state.footer.terms = v);
+        bindInput('inp-notes', (v) => state.footer.notes = v);
+        bindInput('inp-footer-caption', (v) => state.footer.caption = v);
+        bindInput('inp-sig-name', (v) => state.footer.sigName = v);
+        bindInput('inp-sig-role', (v) => state.footer.sigRole = v);
+        bindInput('chk-show-seal', (v) => state.footer.showSeal = v, 'change');
+
+        // Signature Pad
+        const sigCanvas = document.getElementById('sig-canvas');
+        const sigCtx = sigCanvas.getContext('2d');
+        sigCtx.lineWidth = 2.2;
+        sigCtx.lineCap = 'round';
+        sigCtx.strokeStyle = '#0F172A';
+        let drawing = false;
+
+        function getSigCoords(evt) {
+          const rect = sigCanvas.getBoundingClientRect();
+          const scaleX = sigCanvas.width / rect.width;
+          const scaleY = sigCanvas.height / rect.height;
+          const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+          const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+          return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+        }
+        function startDraw(evt) {
+          drawing = true;
+          const pt = getSigCoords(evt);
+          sigCtx.beginPath();
+          sigCtx.moveTo(pt.x, pt.y);
+        }
+        function moveDraw(evt) {
+          if (!drawing) return;
+          evt.preventDefault();
+          const pt = getSigCoords(evt);
+          sigCtx.lineTo(pt.x, pt.y);
+          sigCtx.stroke();
+        }
+        function endDraw() { drawing = false; }
+
+        sigCanvas.addEventListener('mousedown', startDraw);
+        sigCanvas.addEventListener('mousemove', moveDraw);
+        window.addEventListener('mouseup', endDraw);
+        sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        sigCanvas.addEventListener('touchmove', moveDraw, { passive: false });
+        window.addEventListener('touchend', endDraw);
+
+        document.getElementById('btn-sig-clear').addEventListener('click', () => {
+          sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+          state.footer.sigDataUrl = '';
+          renderInvoicePreview();
+          showToast('Signature cleared');
+        });
+        document.getElementById('btn-sig-apply').addEventListener('click', () => {
+          state.footer.sigDataUrl = sigCanvas.toDataURL('image/png');
+          renderInvoicePreview();
+          showToast('Drawn signature applied');
+        });
+        document.getElementById('inp-sig-file').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.footer.sigDataUrl = reader.result;
+            renderInvoicePreview();
+            showToast('Signature image uploaded');
+          };
+          reader.readAsDataURL(file);
+        });
+
+        // Zoom Controls
+        function updateZoom() {
+          document.getElementById('lbl-zoom').textContent = zoomLevel + '%';
+          document.getElementById('preview-scale-wrap').style.transform = `scale(${zoomLevel / 100})`;
+        }
+        document.getElementById('btn-zoom-in').addEventListener('click', () => {
+          zoomLevel = Math.min(130, zoomLevel + 10);
+          updateZoom();
+        });
+        document.getElementById('btn-zoom-out').addEventListener('click', () => {
+          zoomLevel = Math.max(60, zoomLevel - 10);
+          updateZoom();
+        });
+
+        // Top Bar Actions: New, Save, Print, WhatsApp
+        document.getElementById('btn-new-inv').addEventListener('click', () => {
+          const prevNum = parseInt((state.doc.number || '0').replace(/\D/g, ''), 10) || 0;
+          const nextNum = String(prevNum + 1).padStart(3, '0');
+          state.doc.number = nextNum;
+          state.doc.issueDate = todayISO();
+          state.doc.dueDate = addDaysISO(state.doc.issueDate, 15);
+          state.client = { company: '', contact: '', address: '', phone: '', email: '', gstin: '', placeOfSupply: '' };
+          state.pricing.amountPaid = 0;
+          state.payment.statusStamp = '';
+          syncInputsFromState();
+          renderInvoicePreview();
+          showToast(`Started fresh invoice #${state.doc.prefix}${nextNum}`);
+        });
+
+        document.getElementById('btn-save-inv').addEventListener('click', () => {
+          const history = safeGet(STORAGE_KEYS.HISTORY, []);
+          const totals = calculateTotals();
+          const invNo = (state.doc.prefix || '') + (state.doc.number || '001');
+          const rec = {
+            id: 'inv_' + Date.now(),
+            invNo,
+            docType: state.doc.title || state.doc.type,
+            client: state.client.company || 'Unnamed Client',
+            plan: state.doc.planModel || '',
+            date: formatDateNice(state.doc.issueDate),
+            totalFormatted: formatMoney(totals.grandTotal),
+            snapshot: JSON.parse(JSON.stringify(state))
+          };
+          history.unshift(rec);
+          safeSet(STORAGE_KEYS.HISTORY, history.slice(0, 50));
+          renderSavedHistory();
+          const cfg = getCloudConfig();
+          if (cfg.url && cfg.autoSync) {
+            postToGoogleSheets({ action: 'save_invoice', record: rec, totals }, `Saved ${invNo} to Google Sheets`);
+          } else {
+            showToast(`Saved ${invNo} to history`);
+          }
+        });
+
+        document.getElementById('btn-print-pdf').addEventListener('click', () => {
+          window.print();
+        });
+
+        // WhatsApp Modal
+        const waModal = document.getElementById('whatsapp-modal');
+        const waBox = document.getElementById('wa-message-box');
+        const waLink = document.getElementById('btn-open-wa');
+
+        document.getElementById('btn-whatsapp-modal').addEventListener('click', () => {
+          const totals = calculateTotals();
+          const invNo = (state.doc.prefix || '') + (state.doc.number || '');
+          const lines = [
+            `*${state.brand.name || 'Field Incharge'} — ${state.doc.title || 'INVOICE'}*`,
+            `Invoice No: *${invNo}*`,
+            `Client: ${state.client.company || 'Client'}`,
+            state.doc.planModel ? `Plan: ${state.doc.planModel}` : null,
+            `Date: ${formatDateNice(state.doc.issueDate)} | Due: ${formatDateNice(state.doc.dueDate)}`,
+            `Total Amount: *${formatMoney(totals.grandTotal)}*`,
+            totals.amountPaid > 0 ? `Balance Due: *${formatMoney(totals.balanceDue)}*` : null,
+            state.payment.upiId ? `UPI ID: ${state.payment.upiId}` : null,
+            '',
+            `Please find the attached PDF invoice. Reply here for any queries.`
+          ].filter((x) => x !== null).join('\n');
+
+          waBox.value = lines;
+          const cleanPhone = (state.client.phone || '').replace(/\D/g, '');
+          waLink.href = cleanPhone
+            ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(lines)}`
+            : `https://wa.me/?text=${encodeURIComponent(lines)}`;
+          waModal.classList.remove('hidden');
+        });
+
+        document.getElementById('btn-close-wa').addEventListener('click', () => waModal.classList.add('hidden'));
+        waModal.addEventListener('click', (e) => { if (e.target === waModal) waModal.classList.add('hidden'); });
+
+        document.getElementById('btn-copy-wa').addEventListener('click', () => {
+          const text = waBox.value;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => showToast('WhatsApp summary copied')).catch(() => fallbackCopy(text));
+          } else {
+            fallbackCopy(text);
+          }
+        });
+
+        function fallbackCopy(text) {
+          waBox.select();
+          try {
+            document.execCommand('copy');
+            showToast('WhatsApp summary copied');
+          } catch (err) {
+            showToast('Select text and press Ctrl+C', 'error');
+          }
+        }
+
+        // History Search & Load/Delete
+        document.getElementById('inp-search-saved').addEventListener('input', renderSavedHistory);
+        document.getElementById('saved-invoices-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-hist-act]');
+          if (!btn) return;
+          const history = safeGet(STORAGE_KEYS.HISTORY, []);
+          const id = btn.dataset.histId;
+          if (btn.dataset.histAct === 'load') {
+            const rec = history.find((r) => r.id === id);
+            if (rec && rec.snapshot) {
+              state = JSON.parse(JSON.stringify(rec.snapshot));
+              syncInputsFromState();
+              renderInvoicePreview();
+              showToast(`Loaded ${rec.invNo}`);
+            }
+          } else if (btn.dataset.histAct === 'del') {
+            const next = history.filter((r) => r.id !== id);
+            safeSet(STORAGE_KEYS.HISTORY, next);
+            renderSavedHistory();
+            const cfg = getCloudConfig();
+            if (cfg.url && cfg.autoSync) {
+              postToGoogleSheets({ action: 'delete_invoice', invoiceId: id }, 'Deleted from history & Sheets');
+            } else {
+              showToast('Removed from history');
+            }
+          }
+        });
+
+        // Export / Import JSON & Reset
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const invNo = ((state.doc.prefix || '') + (state.doc.number || 'invoice')).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `FieldIncharge_${invNo}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Exported JSON backup');
+        });
+
+        document.getElementById('inp-import-json').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (parsed && parsed.brand && parsed.doc && Array.isArray(parsed.items)) {
+                state = parsed;
+                syncInputsFromState();
+                renderInvoicePreview();
+                showToast('Invoice JSON imported');
+              } else {
+                showToast('Invalid invoice JSON file', 'error');
+              }
+            } catch (err) {
+              showToast('Could not parse JSON file', 'error');
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        document.getElementById('btn-reset-sample').addEventListener('click', () => {
+          state = createDefaultState();
+          syncInputsFromState();
+          renderInvoicePreview();
+          showToast('Reset to Field Incharge sample');
+        });
+      }
+
+      // ============================================================
+      // BOOTSTRAP (Safe for Google Sites & Standard Browsers)
+      // ============================================================
+      function initApp() {
+        const cfg = getCloudConfig();
+        const urlEl = document.getElementById('inp-gas-url');
+        const secEl = document.getElementById('inp-gas-secret');
+        const autoEl = document.getElementById('chk-gas-autosync');
+        if (urlEl) urlEl.value = cfg.url || '';
+        if (secEl) secEl.value = cfg.secret || '';
+        if (autoEl) autoEl.checked = cfg.autoSync !== false;
+
+        renderCatalogChips();
+        syncInputsFromState();
+        setupEventListeners();
+        renderInvoicePreview();
+        if (window.lucide) window.lucide.createIcons();
+
+        if (cfg.url) {
+          syncFromGoogleSheets(true);
+        } else {
+          setCloudStatus('local', 'Local Mode');
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
